@@ -1,0 +1,10 @@
+@prefix q: <https://w3id.org/intigraph/quechua/ns#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+q:PublishedWorkflowDefinitionShape a sh:NodeShape ;
+    sh:targetClass q:WorkflowDefinition ;
+    sh:property [ sh:path rdf:value ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:datatype xsd:string ; sh:minLength 1 ; sh:maxLength 131072 ;
+        sh:message "A published definition has exactly one complete canonical JSON record; conflicting content is refused." ] .

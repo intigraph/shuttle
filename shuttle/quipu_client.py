@@ -67,16 +67,18 @@ def _auth_token() -> str | None:
     return None
 
 
-def _request(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+def _request(method: str, path: str, body: dict | None = None, *, headers=None) -> tuple[int, dict]:
     req = urllib.request.Request(
         f"{server()}{path}",
         data=json.dumps(body).encode() if body is not None else None,
         headers={"Content-Type": "application/json", "X-Quipu-Client": "shuttle"},
         method=method,
     )
-    tok = _auth_token()
+    tok = None if headers and 'Authorization' in headers else _auth_token()
     if tok:
         req.add_header("Authorization", f"Bearer {tok}")
+    for key, value in (headers or {}).items():
+        req.add_header(key, value)
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             return r.status, json.loads(r.read() or b"{}")
@@ -93,9 +95,10 @@ def _request(method: str, path: str, body: dict | None = None) -> tuple[int, dic
         ) from e
 
 
-def post(path: str, body: dict) -> dict:
+def post(path: str, body: dict, *, headers=None) -> dict:
     """POST, refusing loudly on HTTP errors AND on conforms:false-in-a-200."""
-    status, payload = _request("POST", path, body)
+    status, payload = (_request("POST", path, body) if headers is None
+                       else _request("POST", path, body, headers=headers))
     if status == 404:
         raise QuipuCapabilityMissing(
             f"{path} returned 404 — this quipu predates the surface. "
