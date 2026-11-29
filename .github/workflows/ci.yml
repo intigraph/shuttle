@@ -23,6 +23,8 @@ jobs:
         # on whichever it finds.
         python-version: ["3.11", "3.13"]
     steps:
+      - name: Required-check refusal probe (aegis-cx2; must stay red)
+        run: exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
