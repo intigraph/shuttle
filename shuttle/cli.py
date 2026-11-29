@@ -19,6 +19,7 @@ from . import __version__
 from . import export as export_mod
 from . import model, quipu_client as qc, seeds, signing, state, windows
 from . import verification, record_cli
+from . import definitions, definition_record
 from .record_cli import cmd_keys_init
 
 
@@ -44,6 +45,7 @@ def _index(root=None, *, records=None) -> tuple[dict[str, model.Definition], dic
                 "definition": rec["definition"],
                 "window": windows.month_of(rec["at"]),
                 "events": [],
+                **{k: rec[k] for k in ('definition_digest', 'definition_version', 'parameters') if k in rec},
             }
         elif t == "transition":
             if rec["run"] not in runs:
@@ -66,6 +68,11 @@ def _run_state(defs, runs, run_id: str) -> tuple[model.Definition, dict, str]:
     if run_id not in runs:
         raise CliError(f"unknown run '{run_id}'")
     run = runs[run_id]
+    if 'definition_digest' in run:
+        raw = definitions.resolve(run['definition'], run['definition_version'], run['definition_digest'])
+        definition_record.pin(raw, run['definition_digest'], run.get('parameters', {}))
+        defn = model.parse_definition(raw)
+        return defn, run, model.fold_transitions(defn, run['events'])
     if run["definition"] not in defs:
         raise CliError(f"run '{run_id}' references undefined workflow '{run['definition']}'")
     defn = defs[run["definition"]]
@@ -73,8 +80,14 @@ def _run_state(defs, runs, run_id: str) -> tuple[model.Definition, dict, str]:
 
 
 def cmd_define(args) -> int:
-    raw = json.loads(Path(args.file).read_text())
+    raw = definition_record.decode(Path(args.file).read_text())
     defn = model.parse_definition(raw)  # refuse before recording
+    if args.publish:
+        if not args.agent:
+            raise CliError('--publish requires --agent for governed write attribution')
+        digest = definitions.publish(raw, at=args.at or now_iso(), actor=args.agent)
+        print(json.dumps({'name': raw['name'], 'version': raw['version'], 'digest': digest}))
+        return 0
     rec = {**raw, "type": "define", "name": defn.name, "at": args.at or now_iso()}
     with state.locked():
         defs, _ = _index()
@@ -87,7 +100,12 @@ def cmd_define(args) -> int:
 
 def cmd_start(args) -> int:
     defs, runs = _index()
-    if args.definition not in defs:
+    raw = None
+    if args.version:
+        raw = definitions.resolve(args.definition, args.version, args.digest)
+    elif args.digest or args.parameters:
+        raise CliError('--digest and --with require --version (a published definition)')
+    if raw is None and args.definition not in defs:
         raise CliError(f"unknown workflow '{args.definition}'; run `shuttle define` first")
     if args.run in runs:
         raise CliError(f"run '{args.run}' already exists")
@@ -96,15 +114,26 @@ def cmd_start(args) -> int:
         "type": "start",
         "run": args.run,
         "definition": args.definition,
-        "state": defs[args.definition].initial,
+        "state": raw['initial'] if raw is not None else defs[args.definition].initial,
         "agent": args.agent,
         "at": at,
     }
+    if raw is not None:
+        supplied = {}
+        for assignment in args.parameters:
+            key, sep, value = assignment.partition('=')
+            if not sep or key in supplied:
+                raise CliError('--with needs unique name=entity-IRI assignments')
+            supplied[key] = value
+        rec.update(definition_record.pin(raw, definition_record.digest(raw), supplied))
     rec["signature"] = signing.sign_start(rec, export_mod.run_iri(args.run))
+    if raw is not None:
+        from . import pinned_runs
+        pinned_runs.checked(rec)
     state.append(rec)
     print(
         f"started run '{args.run}' of '{args.definition}' in state "
-        f"'{defs[args.definition].initial}' (window {windows.month_of(at)})"
+        f"'{rec['state']}' (window {windows.month_of(at)})"
     )
     return 0
 
@@ -126,6 +155,7 @@ def _advance(defn, run, run_id, current, step, agent, at, evidence=None) -> str:
         "at": at,
         "agent": agent,
         "signature": sig,
+        **{k: run[k] for k in ('definition_digest', 'definition_version') if k in run},
     }
     if evidence:
         rec["evidence"] = evidence
@@ -133,6 +163,12 @@ def _advance(defn, run, run_id, current, step, agent, at, evidence=None) -> str:
     terminal = " (terminal)" if to_state in defn.terminal else ""
     print(f"run '{run_id}': {current} -[{step}]-> {to_state}{terminal}")
     return to_state
+
+
+def cmd_definition(args) -> int:
+    raw = definitions.resolve(args.name, args.version, args.digest)
+    print(json.dumps({'definition': raw, 'digest': definition_record.digest(raw)}, sort_keys=True))
+    return 0
 
 
 def cmd_advance(args) -> int:
@@ -301,6 +337,8 @@ def main(argv: list[str] | None = None) -> int:
     d = sub.add_parser("define", help="record a workflow definition from JSON")
     d.add_argument("file")
     d.add_argument("--at")
+    d.add_argument('--publish', action='store_true', help='publish and verify in Quipu')
+    d.add_argument('--agent', help='declared publishing agent (not authentication)')
     d.set_defaults(fn=cmd_define)
 
     s = sub.add_parser("start", help="start a run")
@@ -308,7 +346,16 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("run")
     s.add_argument("--agent", required=True)
     s.add_argument("--at")
+    s.add_argument('--version', help='resolve a published name/version from Quipu')
+    s.add_argument('--digest', help='require this published definition digest')
+    s.add_argument('--with', dest='parameters', action='append', default=[], metavar='NAME=IRI')
     s.set_defaults(fn=cmd_start)
+
+    definition = sub.add_parser('definition', help='resolve a published definition as JSON')
+    definition.add_argument('name')
+    definition.add_argument('--version', required=True)
+    definition.add_argument('--digest')
+    definition.set_defaults(fn=cmd_definition)
 
     a = sub.add_parser("advance", help="perform one signed transition")
     a.add_argument("run")

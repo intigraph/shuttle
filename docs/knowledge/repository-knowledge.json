@@ -1,6 +1,6 @@
 {
-  "source_revision": "d9c5a8646b5063bfdeb95401a8ff69f2dad78242",
-  "reviewed_at": "2026-10-24T03:35:26.188814Z",
+  "source_revision": "b3c7a684f6633bada25bfdf6a79eefc759e71658",
+  "reviewed_at": "2026-11-29T22:14:53.597567Z",
   "max_age_seconds": 2592000,
   "records": [
     {
@@ -15,8 +15,8 @@
       "kind": "interface",
       "source": "shuttle/cli.py",
       "subject": "http://aegis.gastown.local/ontology/code/shuttle/shuttle%2Fcli.py",
-      "summary": "The CLI defines immutable workflow names, signs run starts and transitions, exports complete history, verifies signatures using Quipu alone and freezes windows.",
-      "source_sha256": "617da5fcf8bcb59ff5f6e70c2dff4eb7cb7ed4d6fd3103a396b47e015f9496a4",
+      "summary": "The CLI publishes complete workflow definitions to Quipu, pins run definition digests and parameters, and preserves signed append-only history with explicit verification.",
+      "source_sha256": "fb91b2e5c38891217b48fe0e7fd1bde227e68eaad64307aa95f6d3f6a89edb3c",
       "properties": {
         "interfaceKind": "CLI",
         "publicName": "shuttle"
@@ -60,7 +60,7 @@
       "source": "shuttle/quipu_client.py",
       "subject": "http://aegis.gastown.local/ontology/code/shuttle/shuttle%2Fquipu_client.py",
       "summary": "The client uses Quipu HTTP graph, knot and episode APIs. Capability and write refusals are distinct from empty results; it does not serve REST itself.",
-      "source_sha256": "9037e275caf804b0e9a5a0234631d92f85558b1c5cb7c9f09e2a5b541f622df7",
+      "source_sha256": "1d53b603e6985dd1518f2bb3d416bbf3d20c7213a9c2bb90ae23a5d9105646d2",
       "properties": {
         "interfaceKind": "library",
         "publicName": "Quipu client"

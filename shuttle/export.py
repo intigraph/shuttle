@@ -27,7 +27,7 @@ import os
 import json
 
 from . import quipu_client as qc
-from . import signing, state, windows, vocabulary
+from . import signing, state, windows, vocabulary, definitions as registry, pinned_runs
 
 
 class ExportError(RuntimeError):
@@ -78,6 +78,8 @@ def definition_turtle(rec: dict) -> str:
 
 def start_turtle(rec: dict) -> str:
     r = run_iri(rec["run"])
+    if 'definition_digest' in rec:
+        return pinned_runs.start_turtle(rec, r)
     return (
         _prefixes()
         + f"<{r}> a qp:WorkflowRun ;\n"
@@ -94,9 +96,13 @@ def transition_turtle(rec: dict, seq: int) -> str:
     r = run_iri(rec["run"])
     ev = event_iri(rec["run"], seq)
     wf_step = f'{workflow_iri(rec["definition"])}/step/{rec["step"]}'
+    event_type = 'qp:TransitionEvent'
+    if 'definition_digest' in rec:
+        wf_step = registry.content_address(rec['definition_digest']) + '/step/' + rec['step']
+        event_type = '<https://w3id.org/intigraph/quechua/ns#TransitionEvent>'
     return (
         _prefixes()
-        + f"<{ev}> a qp:TransitionEvent ;\n"
+        + f"<{ev}> a {event_type} ;\n"
         + f"    core:inRun <{r}> ;\n"
         + f"    core:atStep <{wf_step}> ;\n"
         + f'    core:fromState "{rec["from"]}" ;\n'
@@ -239,6 +245,8 @@ def export(root=None, strict: bool = False) -> dict:
         # drain.
         if rec.get("type") in ("start", "transition"):
             verify_own_signature(rec)
+            if 'definition_digest' in rec:
+                pinned_runs.checked(rec)
 
         try:
             body = _knot_for(rec, seq)
@@ -248,6 +256,17 @@ def export(root=None, strict: bool = False) -> dict:
                 months.add(month)
 
             name = _workflow_of(rec)
+            if 'definition_digest' in rec:
+                raw = pinned_runs.checked(rec)
+                key = (month, rec['definition_digest'])
+                if key not in declared:
+                    qc.post('/knot', {'turtle': registry.turtle(raw),
+                                     'graph': windows.window_iri(month),
+                                     'timestamp': rec['at'], 'actor': rec['agent']})
+                    declared.add(key)
+                # Its digest-addressed definition has been declared above;
+                # never fall back to a same-name local definition.
+                name = None
             if rec.get("type") == "define":
                 # This record already carries the definition turtle; posting it
                 # again below would duplicate the knot.

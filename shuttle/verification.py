@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import export, quipu_client as qc, signing, vocabulary as v, windows
+from . import export, quipu_client as qc, signing, vocabulary as v, windows, pinned_runs
 
 
 class VerificationError(RuntimeError):
@@ -53,6 +53,8 @@ def verify(run_id: str, identity_graph: str) -> int:
         f"{v.pattern('?ev', 'performedBy', '?agent')} {v.pattern('?ev', 'signature', '?sig')} }} }}",
         graph=graph,
     ))
+    if 'definition_digest' in start:
+        pinned_runs.verify_history(start, rows)
     regs = _rows(qc.query(
         f"SELECT ?verifier ?pk WHERE {{ ?reg a ?registrationType . "
         f"{v.pattern('?reg', 'verifier', '?verifier')} {v.pattern('?reg', 'publicKey', '?pk')} "
