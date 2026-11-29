@@ -6,6 +6,13 @@ All notable changes to shuttle. The format follows
 section here; CI refuses a version with no section (see
 [Releasing](https://scbrown.github.io/shuttle/releasing.html)).
 
+## [0.11.0](https://github.com/intigraph/shuttle/compare/v0.10.0...v0.11.0) (2026-11-29)
+
+
+### Features
+
+* publish digest-pinned workflow definitions in Quipu ([#52](https://github.com/intigraph/shuttle/issues/52)) ([f701ce9](https://github.com/intigraph/shuttle/commit/f701ce9662ffdd06a3d986a5fd3c93f62377bd93))
+
 ## [0.10.0](https://github.com/intigraph/shuttle/compare/v0.9.1...v0.10.0) (2026-11-28)
 
 
