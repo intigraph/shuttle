@@ -13,6 +13,11 @@ section here; CI refuses a version with no section (see
 - Optional AgentType performers on workflow transitions, with registry validation
   and a focus-bound version 2 review definition.
 
+### Fixed
+
+- Include example workflow definitions in the Debian build's test directory so
+  performer tests can load the versioned review fixtures.
+
 ## [0.11.0](https://github.com/intigraph/shuttle/compare/v0.10.0...v0.11.0) (2026-11-29)
 
 
