@@ -6,6 +6,18 @@ All notable changes to shuttle. The format follows
 section here; CI refuses a version with no section (see
 [Releasing](https://scbrown.github.io/shuttle/releasing.html)).
 
+## [0.12.0](https://github.com/intigraph/shuttle/compare/v0.11.0...v0.12.0) (2026-12-02)
+
+
+### Features
+
+* **definitions:** declare transition AgentType performers ([#54](https://github.com/intigraph/shuttle/issues/54)) ([7e3c697](https://github.com/intigraph/shuttle/commit/7e3c69711d58ed12996e5c6f713e396f4d3f3f82))
+
+
+### Bug Fixes
+
+* **definitions:** validate performers before AgentType queries ([#56](https://github.com/intigraph/shuttle/issues/56)) ([d7b2d57](https://github.com/intigraph/shuttle/commit/d7b2d577d5fc186182e7eb3a4c44f507d255a79c))
+
 ## [Unreleased]
 
 ### Added
