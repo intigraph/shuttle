@@ -49,7 +49,7 @@
       "source": "shuttle/model.py",
       "subject": "http://aegis.gastown.local/ontology/code/shuttle/shuttle%2Fmodel.py",
       "summary": "Workflow definitions and transition events are pure data models; replay folds validated transitions to reconstruct state.",
-      "source_sha256": "b6be4c052d4abda4965815da0e9a44d85dc19df2224e8cc29e1bb117f5126198",
+      "source_sha256": "c45dba3478f9336eec15b0dc7430c9920fe37d37926eafcb15267581063edca8",
       "properties": {
         "interfaceKind": "file-format",
         "publicName": "Workflow definition JSON and transition records"

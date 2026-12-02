@@ -15,6 +15,8 @@ would need exactly the retraction that does not exist.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import re
+from urllib.parse import urlsplit
 
 
 class WorkflowError(ValueError):
@@ -34,6 +36,9 @@ class Transition:
     # when the seed closes with any outcome other than done.
     seed: dict | None = None
     on_abandon: str | None = None
+    # aegis:stepPerformer requires an AgentType, not a signing identity.
+    # v1 signatures cover neither this metadata nor the definition digest.
+    performer: str | None = None
 
 
 @dataclass(frozen=True)
@@ -109,6 +114,7 @@ def parse_definition(raw: dict) -> Definition:
                 to_state=t["to"],
                 seed=_parse_seed(name, t),
                 on_abandon=t.get("on_abandon"),
+                performer=_parse_performer(name, t),
             )
         except (KeyError, TypeError) as exc:
             raise WorkflowError(
@@ -151,6 +157,26 @@ def parse_definition(raw: dict) -> Definition:
         terminal=tuple(terminal),
         transitions=tuple(transitions),
     )
+
+
+def _parse_performer(name: str, raw: dict) -> str | None:
+    if 'performer' not in raw:
+        return None
+    value = raw['performer']
+    valid = isinstance(value, str) and 0 < len(value) <= 2048
+    if valid:
+        try:
+            parsed = urlsplit(value)
+            valid = bool(parsed.scheme and (parsed.netloc or parsed.path))
+            valid = valid and not re.search(r'[\s<>"{}|^`\\]', value)
+            valid = valid and all(32 < ord(c) != 127 for c in value)
+        except ValueError:
+            valid = False
+    if not valid:
+        raise WorkflowError(
+            f"definition '{name}': step '{raw.get('step')}' performer must be an absolute AgentType IRI"
+        )
+    return value
 
 
 def _parse_seed(name: str, raw: dict) -> dict | None:

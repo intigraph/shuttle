@@ -42,6 +42,36 @@ Broker/client adoption belongs to the next consumer slice; signature-v3
 binding, authorization and server enforcement belong to phase two and later.
 Do not interpret a verified v1 signature as an attestation of the pin.
 
+Transitions may optionally declare `"performer": "st:review"`. This JSON
+field represents the served
+`http://aegis.gastown.local/ontology/stepPerformer` relation to an
+`http://aegis.gastown.local/ontology/AgentType`. It is an absolute entity IRI,
+not an agent instance or a signing key. Parsing refuses malformed IRIs;
+publication and resolution require the referenced AgentType assertion in ROOT.
+An unknown type, incomplete query or unreachable registry refuses. No query is
+added for definitions without performers, and their canonical bytes and digest
+stay unchanged. The complete JSON, including each performer, remains covered by
+the definition digest. **The v1 signature does not bind that digest or performer.**
+
+`examples/st-ephemeral-review-v2.json` publishes the existing name
+`st-ephemeral-review-v1` at version `2`. Its first `review` transition enters
+`claimed` and requires `st:review`; the later verdict and report edges are
+unchanged. Version 1 retains its original `claim` edge and bytes. `st:review`
+is the spec's agent type identifier; its governed declaration must precede
+publication. This file does not register the type or grant execution authority.
+
+```sh
+shuttle define examples/st-ephemeral-review-v2.json --publish --agent "$QUIPU_AGENT"
+shuttle definition st-ephemeral-review-v1 --version 2
+shuttle start st-ephemeral-review-v1 review-42 --version 2 --agent "$QUIPU_AGENT" \
+  --with focus=https://example.org/pulls/42
+```
+
+The focus is an entity IRI whose facts supply repository, PR and head to the
+consumer. Shuttle records the binding with the version and digest; this change
+does not recruit jobs. Publication still requires the separately issued scoped
+credential and read-back of both version and digest addresses.
+
 The files in `workflow-shapes/` are exact proposed admission bytes for existing
 Quechua w3id classes. They must be accepted and installed through the governed
 schema/IaC lane before publication. No legacy-namespace fallback, inline shape

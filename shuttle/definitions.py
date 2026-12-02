@@ -16,6 +16,7 @@ from . import definition_record as dr, quipu_client as qc, publication
 RDF_VALUE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#value'
 DEFINITION = 'https://w3id.org/intigraph/quechua/ns#WorkflowDefinition'
 DEFAULT_GRAPH = 'urn:shuttle:definitions'
+AGENT_TYPE = 'http://aegis.gastown.local/ontology/AgentType'
 
 
 def graph() -> str:
@@ -52,6 +53,20 @@ def _read(iri: str) -> dict | None:
     return raw
 
 
+def check_performers(raw: dict) -> None:
+    """Require known AgentTypes in ROOT; this grants no execution authority.
+
+    Unknown/incomplete reads refuse. Legacy definitions need no extra query.
+    """
+    for performer in sorted({t['performer'] for t in raw['transitions'] if 'performer' in t}):
+        result = qc.query(f'SELECT ?known WHERE {{ <{performer}> a <{AGENT_TYPE}> . '
+                          'BIND("AgentType" AS ?known) } LIMIT 2')
+        if (not isinstance(result, dict) or result.get('error')
+                or result.get('truncated') is not False
+                or result.get('rows') != [{'known': 'AgentType'}]):
+            raise dr.DefinitionRefused(f'performer {performer!r} is not a proven AgentType in ROOT')
+
+
 def resolve(name: str, version: str, expected: str | None = None) -> dict:
     named = _read(address(name, version))
     if named is None:
@@ -64,6 +79,7 @@ def resolve(name: str, version: str, expected: str | None = None) -> dict:
     stored = _read(content_address(actual))
     if stored is None or dr.canonical(stored) != dr.canonical(named):
         raise dr.DefinitionRefused('definition digest record is missing or changed')
+    check_performers(named)
     return named
 
 
@@ -76,6 +92,7 @@ def turtle(raw: dict) -> str:
 
 def publish(raw: dict, *, at: str, actor: str) -> str:
     text = dr.canonical(raw)
+    check_performers(raw)
     headers = publication.headers(actor)
     digest = dr.digest(raw)
     named = _read(address(raw['name'], raw['version']))
