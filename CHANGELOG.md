@@ -15,6 +15,8 @@ section here; CI refuses a version with no section (see
 
 ### Fixed
 
+- Validate performer IRIs at the AgentType query boundary before SPARQL
+  interpolation, including when checking stored definition data.
 - Include example workflow definitions in the Debian build's test directory so
   performer tests can load the versioned review fixtures.
 

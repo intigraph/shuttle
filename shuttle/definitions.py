@@ -11,7 +11,7 @@ import os
 import re
 from urllib.parse import quote
 
-from . import definition_record as dr, quipu_client as qc, publication
+from . import definition_record as dr, quipu_client as qc, publication, model
 
 RDF_VALUE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#value'
 DEFINITION = 'https://w3id.org/intigraph/quechua/ns#WorkflowDefinition'
@@ -58,7 +58,9 @@ def check_performers(raw: dict) -> None:
 
     Unknown/incomplete reads refuse. Legacy definitions need no extra query.
     """
-    for performer in sorted({t['performer'] for t in raw['transitions'] if 'performer' in t}):
+    # Validate at the interpolation boundary even for callers with stored JSON.
+    performers = {model._parse_performer(raw['name'], t) for t in raw['transitions']}
+    for performer in sorted(p for p in performers if p is not None):
         result = qc.query(f'SELECT ?known WHERE {{ <{performer}> a <{AGENT_TYPE}> . '
                           'BIND("AgentType" AS ?known) } LIMIT 2')
         if (not isinstance(result, dict) or result.get('error')

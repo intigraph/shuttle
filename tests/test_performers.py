@@ -60,6 +60,28 @@ class PerformerRegistryTests(test_definitions.RegistryTests):
                     definitions.publish(V2, at='now', actor='test')
         self.assertEqual([], self.posts)
 
+    def test_performer_check_validates_before_querying(self):
+        for value in ('urn:bad>injection', 'st:two words', None, [], {}, 42):
+            raw = copy.deepcopy(V2)
+            raw['transitions'][0]['performer'] = value
+            with self.subTest(value=value), patch.object(definitions.qc, 'query') as query:
+                with self.assertRaisesRegex(model.WorkflowError, 'absolute AgentType IRI'):
+                    definitions.check_performers(raw)
+                query.assert_not_called()
+
+    def test_stored_malformed_performer_refuses_resolution_before_agent_query(self):
+        raw = copy.deepcopy(V2)
+        raw['transitions'][0]['performer'] = (
+            'urn:bad> a <' + definitions.AGENT_TYPE
+            + '> } UNION { BIND("AgentType" AS ?known) } #'
+        )
+        self.records[definitions.address(raw['name'], raw['version'])] = [json.dumps(raw)]
+        with patch.object(definitions.qc, 'query', wraps=self.read) as query:
+            with self.assertRaisesRegex(dr.DefinitionRefused, 'valid finite workflow JSON'):
+                definitions.resolve(raw['name'], raw['version'])
+        self.assertEqual(1, query.call_count)
+        self.assertNotIn('SELECT ?known', query.call_args.args[0])
+
     def test_unknown_performer_refuses_resolution_and_offline_is_not_absence(self):
         definitions.publish(V2, at='now', actor='test')
         read = self.read
