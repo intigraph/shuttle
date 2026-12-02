@@ -6,6 +6,13 @@ All notable changes to shuttle. The format follows
 section here; CI refuses a version with no section (see
 [Releasing](https://scbrown.github.io/shuttle/releasing.html)).
 
+## [Unreleased]
+
+### Added
+
+- Optional AgentType performers on workflow transitions, with registry validation
+  and a focus-bound version 2 review definition.
+
 ## [0.11.0](https://github.com/intigraph/shuttle/compare/v0.10.0...v0.11.0) (2026-11-29)
 
 
