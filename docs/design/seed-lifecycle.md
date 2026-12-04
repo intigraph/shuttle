@@ -1,6 +1,6 @@
 # Design: one run per seed, from assignment to close
 
-Status: proposal. This design is read and approved before anything is built.
+Status: proposal. Building is on hold until the maintainers schedule it; this document records the design so it is not lost.
 
 Today a Shuttle run for a code change starts when a pull request opens: one
 `st-code-change-v1` run per (repository, PR). Everything before the PR (who
