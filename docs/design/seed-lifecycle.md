@@ -43,7 +43,9 @@ assigned ──start-work──▶ working ──push──▶ pushed ──open
                                    ▼                             │
                          review-required                  no-review
                                    │                             │
-                            review (seed) ──request-changes──▶ working
+                             review (seed)                       │
+                                   ▼                             │
+                                reviewed ──request-changes──▶ working
                                    │                             │
                                 approve                          │
                                    ▼                             ▼
@@ -66,6 +68,7 @@ assigned ──start-work──▶ working ──push──▶ pushed ──open
 | `merge` | enqueued → merged | the merge path (merge queue or merge job) | the merge commit SHA |
 | `close-seed` | merged → closed | driver | the seed is closed, with the run id as its reason |
 | `abandon` | any open state → abandoned | the assignee, or the reconciler when the seed closes unworked | the seed's close reason |
+| `close-without-change` | working → closed | the assignee's job | a required reason (`no-change-needed`, `decision-recorded`, `research-reported`, `duplicate`) plus a link to the evidence |
 
 Rules that keep it honest:
 
@@ -86,6 +89,49 @@ Rules that keep it honest:
   ephemeral review job is the reaction to that seed being created. The run never
   waits on a named person's queue.
 
+## Edge cases
+
+**Which repository a run belongs to.** A seed may name a repository (a label
+or field), name several, or name none; the repository is often known only at
+the first push. The run therefore starts at assignment **without a
+repository**. While the run is in `assigned` or `working`, it uses the
+`default` contribution workflow, which is the same for every repository. At
+`push`, the run binds to the repository of the pushed branch. From then on,
+that repository's `contributionWorkflow` fact governs the remaining steps. If
+it names a different definition than the one the run started with, the run
+records the switch in the `push` step record and continues under the
+repository's definition from `pushed`. A seed whose work spans several
+repositories gets one run per repository: the first push in a second
+repository starts a sibling run linked to the same seed. All sibling runs
+must reach `merged` or `abandoned` before `close-seed` is taken.
+
+**Seeds that end without a PR.** Operations, research and decision seeds often
+end with a report, a recorded decision or "nothing to change". The `change`
+workflow keeps one extra edge, `close-without-change` (working → closed), which
+requires a reason and a link to the evidence. A second work kind (for example
+`ops` or `decision`) is a separate definition, added later if a kind needs
+steps of its own. The edge is enough for the first version and keeps every
+assigned seed inside a run.
+
+**One seed, several PRs.** Each PR is a branch under the same run id, so each
+joins the same run. The run's tail (`pr-open` through `merged`) is per PR: the
+run tracks one PR at a time as the active head, and a further PR on the same run
+re-enters `pushed`. `close-seed` waits until no open PR carries the run id. A PR
+abandoned without merging is recorded and does not block the close.
+
+**One PR, several seeds.** The PR's branch carries one run id, the primary
+seed's. Other seeds the PR resolves are listed in the PR (`Closes:` lines). On
+`merge`, the driver records them in the merge step record, and their own runs
+take `close-seed` with reason `closed-by` that run. A seed listed this way that
+has no run is closed with the same reason and no run.
+
+**Reassignment and unassignment.** A run belongs to the seed, not to the person.
+Reassignment mid-run records a `reassign` event (old and new assignee) in the
+run; the state does not change, and the new assignee continues from where the
+run is. Unassignment with no new assignee moves an open run to `abandoned` with
+reason `unassigned`. Re-assigning the seed later starts a new run linked to the
+old one.
+
 ## Risk-gated review, shadow first
 
 `classify-risk` is a driver step. It runs the existing risk classifier at the
@@ -98,6 +144,13 @@ classifier's tier appears as a label on a minority of merged PRs. Over the last
 were high-tier. That figure measures the labeling path, not the risk rate. The
 shadow stage gets a real rate because every run classifies.
 
+**External contributors always get a review.** A PR from outside the crew
+takes `review-required` whatever its tier, at every stage, exactly as today:
+external PRs always get one review, and internal PRs are exempt unless the tier
+gates them. The tier is still classified and recorded for external PRs, but it
+never relaxes that rule. Stage A's "nothing gates" applies to internal PRs only.
+It never moves an external PR to `no-review`.
+
 Enablement, each step a flag that defaults OFF:
 
 | Stage | What happens | Needs |
@@ -105,6 +158,16 @@ Enablement, each step a flag that defaults OFF:
 | A. Shadow | Classify every PR. Mint review seeds for high-tier PRs; reviews run. **Nothing gates landing**: `no-review` is taken for every PR whatever its tier, and the review runs alongside. Measure for at least 3 days: the high-tier share per repository, time from seed to verdict, and what the reviews found. | nothing |
 | B. One repository gated | High-tier PRs in one repository wait for `approve` or the time limit. | the owner's go, with the stage A numbers |
 | C. Others, one at a time | As B. | the owner's go per repository |
+
+**Two different pilots.** The repository that first gates review (stage B) is
+chosen separately from the repository that pilots seed-start runs. The
+seed-start pilot is shantytown or shuttle, chosen for low blast radius while
+the run mechanics are new. The stage B repository is the owner's pick, made
+with the stage A numbers in hand. The recommendation is the infrastructure-as-
+code repository, because it has the highest blast radius, but the stage A
+high-tier share and review latency decide. The two choices are independent:
+review gating does not depend on seed-start runs being live in that
+repository, because `classify-risk` runs in PR-start runs too.
 
 No-jam guards, all required before stage B:
 
