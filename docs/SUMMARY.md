@@ -9,5 +9,6 @@
 - [Signing broker](signing-broker.md)
 - [Design](design/shuttle.md)
   - [The orchestrator](design/orchestrator.md)
+  - [One run per seed](design/seed-lifecycle.md)
 - [Releasing](releasing.md)
 - [Changelog](changelog.md)
