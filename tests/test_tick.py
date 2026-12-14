@@ -78,6 +78,21 @@ class Tick(unittest.TestCase):
             self.assertEqual(cli.main(self.args()), 2)
             self.assertEqual(perform.call_count, 1)
 
+    def test_duplicate_while_working(self):
+        def second_delivery(spec):
+            self.assertEqual(cli.main(self.args()), 2)
+            return {"outcome": "PASS", "numbers": {"count": 1}}
+
+        with mock.patch.object(tick, "perform", side_effect=second_delivery) as perform:
+            self.assertEqual(cli.main(self.args()), 0)
+            self.assertEqual(perform.call_count, 1)
+        self.assertEqual(len(state.records()), 3)
+
+    def test_invalid_measurements(self):
+        for data in (b'{"n":1,"n":2}', b'{"n":true}', b'{"n":1e999}', b' ' * 4097):
+            with self.assertRaises(ValueError):
+                tick._numbers(data)
+
     def test_ambiguous(self):
         self.workflow["transitions"][1]["seed"] = {"title": "other"}
         with self.assertRaises(model.WorkflowError):

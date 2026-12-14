@@ -52,6 +52,14 @@ def gate(config, numbers):
     manifest = config["files"]
     if len(manifest) != 19:
         return False
+    for name, expected in config.get("helpers", {}).items():
+        path = Path(name)
+        if (not path.is_absolute() or path.resolve(strict=True) != path
+                or path.is_relative_to(lab) or path.is_relative_to(old) or not path.is_file()):
+            return False
+        with path.open("rb") as handle:
+            if hashlib.file_digest(handle, "sha256").hexdigest() != expected:
+                return False
     for name, expected in manifest.items():
         path = lab / name
         if (Path(name).is_absolute() or not path.is_relative_to(lab) or path.resolve(strict=True) != path
@@ -68,9 +76,10 @@ def run(config, numbers):
     lab = Path(config["lab"])
     phases = ("holds", "restore", "prepare", "matrix", "before", "after", "rollback", "judge")
     commands = config["steps"]
+    allowed = set(config["files"]) | set(config.get("helpers", {}))
     for phase in phases:
         argv = commands[phase]
-        if (not isinstance(argv, list) or not argv or argv[0] not in config["files"]
+        if (not isinstance(argv, list) or not argv or argv[0] not in allowed
                 or not all(isinstance(a, str) and "\0" not in a for a in argv)):
             return 2
     if not gate(config, numbers):

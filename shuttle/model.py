@@ -122,6 +122,8 @@ def parse_definition(raw: dict) -> Definition:
             raise WorkflowError(
                 f"definition '{name}': every transition needs step/from/to ({t!r})"
             ) from exc
+        if "code" in t and tr.code is None:
+            raise WorkflowError(f"step '{tr.step}' needs a code declaration")
         key = (tr.step, tr.from_state)
         if key in seen:
             raise WorkflowError(

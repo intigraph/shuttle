@@ -72,7 +72,9 @@ The configuration names absolute paths `parent`, `lab`, `old_lab`, the
 required lab basename `prefix`, `old_pid`, and `min_free_bytes`. Supply
 `files` mapping the 19 relative bundle paths to approved SHA-256 values.
 The fresh lab must contain exactly those files. Each entry in `steps` is
-an argv array beginning with a relative executable in that bundle.
+an argv array beginning with a relative executable in that bundle or an
+absolute path in the optional `helpers` map. Pin external gate and judge
+helpers by SHA-256 in that map and keep them outside both labs.
 
 1. The load gate waits at most twelve ten-minute intervals for load5 below
    16. The service checks the exact memory and swap limits, PID absence,

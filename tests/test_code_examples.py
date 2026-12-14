@@ -33,6 +33,16 @@ class Rehearsal(unittest.TestCase):
             self.assertIn(phase + "_seconds", numbers)
         self.assertEqual(rehearse.run(self.config, {}), 2)
 
+    def test_external_hold_refuses_before_restore(self):
+        lab = Path(self.config["lab"])
+        helper = lab.parent / "holds"
+        helper.write_text("#!/bin/sh\nexit 1\n")
+        helper.chmod(0o700)
+        self.config["helpers"] = {str(helper): hashlib.sha256(helper.read_bytes()).hexdigest()}
+        self.config["steps"]["holds"] = [str(helper)]
+        self.assertEqual(rehearse.run(self.config, {}), 2)
+        self.assertFalse((lab / ".log-restore").exists())
+
     def test_deadline(self):
         self.load.return_value = (0, 16, 1)
         with mock.patch.object(rehearse.time, "sleep") as sleep:
