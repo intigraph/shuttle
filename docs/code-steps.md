@@ -111,3 +111,21 @@ to the intended instance and traffic. Set `expected_revision` and a
 traffic and a populated status mix. Use a complete status counter family
 where an absent 408 series means zero. Missing scalar results, warnings or
 an unfinished window cannot pass.
+
+## Serial landing
+
+Use one run of `examples/serial-landing.json` per ordered batch with the
+first change already queued. Bind each step to a separate reviewed command
+spec (visit 1). On a predecessor's completed landing event, dispatch
+`verify_first` or `verify_second`. Its command must independently confirm
+the expected repository, change, merged revision and required checks.
+Ignore unrelated and pending events before dispatch. Never infer a merge
+from queue disappearance.
+
+Only a signed verification pass enables the corresponding `submit_second`
+or `submit_third` tick. Bind each submission to the reviewed head and
+require a confirmed queue receipt. An uncertain receipt ends the run as
+unknown. Reconcile externally before any further submission. The final
+`submitted` state records queue admission only. The definition supplies
+ordering within one run. Event routing, repository access and queue
+commands remain with the authorized integration.

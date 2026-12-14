@@ -97,3 +97,43 @@ class Tick(unittest.TestCase):
         self.workflow["transitions"][1]["seed"] = {"title": "other"}
         with self.assertRaises(model.WorkflowError):
             model.parse_definition(self.workflow)
+
+
+class SerialLanding(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.dict(os.environ, SHUTTLE_STATE_DIR=str(self.root)))
+        self.enterContext(mock.patch("shuttle.signing.load_existing"))
+        self.enterContext(mock.patch("shuttle.signing.sign_transition", return_value="sig"))
+        path = Path(__file__).parents[1] / "examples/serial-landing.json"
+        state.append(dict(json.loads(path.read_text()), type="define"))
+        state.append(dict(type="start", definition="serial-landing", run="batch",
+                          at="2026-01-01T00:00:00Z"))
+
+    def deliver(self, step, status=0):
+        path = self.root / "spec.json"
+        path.write_text(json.dumps(dict(
+            run="batch", step=step, visit=1, command=step,
+            argv=[sys.executable, "-c", f"print('{{}}');exit({status})"],
+            executable_sha256=digest(sys.executable), timeout_seconds=5)))
+        return cli.main(["tick", "batch", "--agent", "driver", "--spec", str(path),
+                         "--sha256", digest(path)])
+
+    def test_only_the_due_event_can_advance(self):
+        self.assertEqual(self.deliver("submit_second"), 2)
+        self.assertEqual(self.deliver("verify_first"), 0)
+        self.assertEqual(self.deliver("submit_second"), 0)
+        self.assertEqual(self.deliver("submit_second"), 2)
+        self.assertEqual(self.deliver("submit_third"), 2)
+        self.assertEqual(self.deliver("verify_second"), 0)
+        self.assertEqual(self.deliver("submit_third"), 0)
+        self.assertEqual(self.deliver("submit_third"), 0)
+        self.assertEqual(len(state.records()), 6)
+        self.assertEqual(state.records()[-1]["to"], "submitted")
+
+    def test_uncertain_predecessor_halts_batch(self):
+        self.assertEqual(self.deliver("verify_first", 3), 1)
+        with mock.patch.object(tick, "perform") as perform:
+            self.assertEqual(self.deliver("submit_second"), 0)
+            perform.assert_not_called()
+        self.assertEqual(state.records()[-1]["to"], "unknown")

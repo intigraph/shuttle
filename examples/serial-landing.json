@@ -1,0 +1,23 @@
+{
+  "name": "serial-landing",
+  "initial": "first_pending",
+  "terminal": ["submitted", "failed", "refused", "unknown"],
+  "transitions": [
+    {"step": "verify_first", "to": "second_ready", "code": {"command": "verify_first", "fail": "fail_verify_first", "refused": "refuse_verify_first", "indeterminate": "inspect_verify_first"}, "from": "first_pending"},
+    {"from": "first_pending", "step": "fail_verify_first", "to": "failed"},
+    {"from": "first_pending", "step": "refuse_verify_first", "to": "refused"},
+    {"from": "first_pending", "step": "inspect_verify_first", "to": "unknown"},
+    {"step": "submit_second", "to": "second_pending", "code": {"command": "submit_second", "fail": "fail_submit_second", "refused": "refuse_submit_second", "indeterminate": "inspect_submit_second"}, "from": "second_ready"},
+    {"from": "second_ready", "step": "fail_submit_second", "to": "failed"},
+    {"from": "second_ready", "step": "refuse_submit_second", "to": "refused"},
+    {"from": "second_ready", "step": "inspect_submit_second", "to": "unknown"},
+    {"step": "verify_second", "to": "third_ready", "code": {"command": "verify_second", "fail": "fail_verify_second", "refused": "refuse_verify_second", "indeterminate": "inspect_verify_second"}, "from": "second_pending"},
+    {"from": "second_pending", "step": "fail_verify_second", "to": "failed"},
+    {"from": "second_pending", "step": "refuse_verify_second", "to": "refused"},
+    {"from": "second_pending", "step": "inspect_verify_second", "to": "unknown"},
+    {"step": "submit_third", "to": "submitted", "code": {"command": "submit_third", "fail": "fail_submit_third", "refused": "refuse_submit_third", "indeterminate": "inspect_submit_third"}, "from": "third_ready"},
+    {"from": "third_ready", "step": "fail_submit_third", "to": "failed"},
+    {"from": "third_ready", "step": "refuse_submit_third", "to": "refused"},
+    {"from": "third_ready", "step": "inspect_submit_third", "to": "unknown"}
+  ]
+}
