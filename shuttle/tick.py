@@ -74,13 +74,13 @@ def perform(spec):
 
 
 def _snapshot(run_id):
-    from .cli import _index, _run_state
+    from .run_log import _index, _run_state
     defn, run, current = _run_state(*_index(), run_id)
     return defn, run, current, model.due_code(defn, run["events"])
 
 
 def execute(args):
-    from .cli import _advance, now_iso
+    from .run_log import _advance, now_iso
     try:
         with state.locked():
             before = _snapshot(args.run)
