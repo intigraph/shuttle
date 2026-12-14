@@ -111,3 +111,42 @@ def evidence(seed: dict) -> dict:
         "outcome": seed.get("outcome"),
         "closed_at": seed.get("closed_at"),
     }
+
+
+def cmd_reconcile(args) -> int:
+    """Create the seeds that perform seed steps, and advance each run whose
+    seed has closed (contract C2). Safe to repeat: seeds are keyed by (run,
+    step, visit), and a run only moves from the state its seed was minted in.
+    Exits 1 when any run is FLAGGED, so a timer surfaces it."""
+    import sys
+    from . import export as export_mod, state
+    from .cli import _advance, _index, _run_state, now_iso
+
+    flags: list[str] = []
+    with state.locked():
+        defs, runs = _index()
+        targets = [args.run] if args.run else sorted(runs)
+        for run_id in targets:
+            defn, run, current = _run_state(defs, runs, run_id)
+            for _ in range(len(defn.transitions) + 1):  # bounded: one step per state
+                if current in defn.terminal:
+                    break
+                moved = False
+                for t in (t for t in defn.transitions if t.from_state == current and t.seed):
+                    visit = model.entries(defn, run["events"], current)
+                    seed = show(ensure_seed(export_mod.run_iri(run_id), t, visit))
+                    step, flag = decide(seed, t)
+                    print(f"run '{run_id}' step '{t.step}' visit {visit}: seed {seed['id']} {seed.get('status')}")
+                    if flag:
+                        flags.append(f"run '{run_id}': {flag}")
+                    elif step:
+                        at = now_iso()
+                        to_state = _advance(defn, run, run_id, current, step, args.agent, at, evidence(seed))
+                        run["events"].append(model.Event(run_id, step, current, to_state, at, args.agent))
+                        current, moved = to_state, True
+                        break
+                if not moved:
+                    break
+    for f in flags:
+        print(f"FLAGGED: {f}", file=sys.stderr)
+    return 1 if flags else 0

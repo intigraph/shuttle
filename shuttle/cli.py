@@ -27,7 +27,7 @@ def now_iso() -> str:
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-class CliError(RuntimeError):
+class CliError(ValueError):
     pass
 
 
@@ -172,45 +172,13 @@ def cmd_definition(args) -> int:
 
 
 def cmd_advance(args) -> int:
-    defs, runs = _index()
-    defn, run, current = _run_state(defs, runs, args.run)
-    _advance(defn, run, args.run, current, args.step, args.agent, args.at or now_iso())
-    return 0
-
-
-def cmd_reconcile(args) -> int:
-    """Create the seeds that perform seed steps, and advance each run whose
-    seed has closed (contract C2). Safe to repeat: seeds are keyed by (run,
-    step, visit), and a run only moves from the state its seed was minted in.
-    Exits 1 when any run is FLAGGED, so a timer surfaces it."""
-    flags: list[str] = []
     with state.locked():
         defs, runs = _index()
-        targets = [args.run] if args.run else sorted(runs)
-        for run_id in targets:
-            defn, run, current = _run_state(defs, runs, run_id)
-            for _ in range(len(defn.transitions) + 1):  # bounded: one step per state
-                if current in defn.terminal:
-                    break
-                moved = False
-                for t in (t for t in defn.transitions if t.from_state == current and t.seed):
-                    visit = model.entries(defn, run["events"], current)
-                    seed = seeds.show(seeds.ensure_seed(export_mod.run_iri(run_id), t, visit))
-                    step, flag = seeds.decide(seed, t)
-                    print(f"run '{run_id}' step '{t.step}' visit {visit}: seed {seed['id']} {seed.get('status')}")
-                    if flag:
-                        flags.append(f"run '{run_id}': {flag}")
-                    elif step:
-                        at = now_iso()
-                        to_state = _advance(defn, run, run_id, current, step, args.agent, at, seeds.evidence(seed))
-                        run["events"].append(model.Event(run_id, step, current, to_state, at, args.agent))
-                        current, moved = to_state, True
-                        break
-                if not moved:
-                    break
-    for f in flags:
-        print(f"FLAGGED: {f}", file=sys.stderr)
-    return 1 if flags else 0
+        defn, run, current = _run_state(defs, runs, args.run)
+        if model.due_code(defn, run["events"]):
+            raise CliError("code outcomes require shuttle tick")
+        _advance(defn, run, args.run, current, args.step, args.agent, args.at or now_iso())
+    return 0
 
 
 def cmd_status(args) -> int:
@@ -282,16 +250,6 @@ def cmd_freeze_window(args) -> int:
 
 
 def cmd_version(args) -> int:
-    """Print the installed version.
-
-    A deploy actuator has exactly one way to ask an installed build what it is,
-    and it is this. Without it a promotion gate cannot compare the candidate
-    against the release it claims to be, cannot read back what it just
-    installed, and cannot tell a stale install from a current one -- so the
-    deploy lane degrades to "the file changed", which is what hand-installing
-    already gives you. Keep the output one line, `shuttle <version>`: the
-    actuator reads field 2.
-    """
     print(f"shuttle {__version__}")
     return 0
 
@@ -369,7 +327,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     rc.add_argument("run", nargs="?", help="one run (default: every run)")
     rc.add_argument("--agent", required=True, help="the agent that signs the advances")
-    rc.set_defaults(fn=cmd_reconcile)
+    rc.set_defaults(fn=seeds.cmd_reconcile)
+
+    from . import tick
+    tick.register(sub)
 
     st = sub.add_parser("status", help="run state(s), folded from the log")
     st.add_argument("run", nargs="?")
