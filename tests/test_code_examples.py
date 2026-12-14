@@ -95,25 +95,33 @@ class Window(unittest.TestCase):
 
 class EpisodeWindow(unittest.TestCase):
     def setUp(self):
-        self.config = dict(profile="episode", restart=100, next_recycle=1000, url="unused",
+        self.config = dict(profile="episode", restart=10100, next_recycle=11000, url="unused",
                            hostname="example", client_matchers='job="client"',
                            expected_revision="a" * 40,
-                           version_at_restart=dict(restart=100, git_sha="a" * 40),
-                           baseline={"499": 1, "5xx": 2})
+                           version_at_restart=dict(restart=10100, git_sha="a" * 40),
+                           baseline={"499": 1, "5xx": 2, "restart": 100,
+                                     "max_slope_increase_mib_per_hour": 50})
         self.statuses = {"200": 50, "499": 1, "500": 1, "503": 1}
-        self.end = 1000
+        self.end = 11000
         self.p95 = 7.79
         self.slope = 150
+        self.previous_slope = 100
+        self.previous_start = 100
 
     def read(self, url, expr, end):
+        if end < 10100:
+            self.assertEqual(end, self.end - 10000)
+            self.assertIn(f"[{end - 700}s]", expr)
+            value = self.previous_start if "process_start" in expr else self.previous_slope * 2**20 / 3600
+            return [{"value": [end, str(value)]}]
         self.assertEqual(end, self.end)
-        self.assertIn(f"[{end - 700}s]", expr)
+        self.assertIn(f"[{end - 10700}s]", expr)
         if "by (status)" in expr:
             self.assertIn('quipu_http_request_duration_seconds_count{endpoint="/episode"}', expr)
             return [{"metric": {"status": k}, "value": [end, str(v)]}
                     for k, v in self.statuses.items()]
         samples = {
-            'process_start_time_seconds{job="quipu"}': 100,
+            'process_start_time_seconds{job="quipu"}': 10100,
             'quipu_http_client_request_duration_seconds_count{job="client"}': 55,
             'quipu_http_client_request_duration_seconds_bucket{job="client"}': self.p95,
             'quipu_http_request_duration_seconds_bucket{endpoint="/episode"}': 3,
@@ -123,29 +131,38 @@ class EpisodeWindow(unittest.TestCase):
         return [{"value": [end, str(value)]}]
 
     def test_closed_window_and_timer(self):
-        status, result = verdict.evaluate(self.config, 1100, self.read)
+        status, result = verdict.evaluate(self.config, 11100, self.read)
         self.assertEqual(status, 0)
         self.assertEqual(result["client_count"], 55)
         self.assertEqual(result["server_p95_seconds"], 3)
         self.assertEqual(result["status_5xx"], 2)
         self.config["next_recycle"] = None
-        self.end = 3700
-        self.assertEqual(verdict.evaluate(self.config, 3700, self.read)[1]["seconds"], 3000)
+        self.end = 13700
+        self.assertEqual(verdict.evaluate(self.config, 13700, self.read)[1]["seconds"], 3000)
+
+    def test_same_age_slope_and_restart(self):
+        self.previous_slope = 75
+        status, numbers = verdict.evaluate(self.config, 11100, self.read)
+        self.assertEqual(status, 1)
+        self.assertEqual(numbers["slope_limit_mib_per_hour"], 125)
+        self.previous_start += 1
+        with self.assertRaisesRegex(ValueError, "crossed a restart"):
+            verdict.evaluate(self.config, 11100, self.read)
 
     def test_limits(self):
         for code in ("408", "499", "502"):
             old = self.statuses.get(code, 0)
             self.statuses[code] = old + 1
-            self.assertEqual(verdict.evaluate(self.config, 1100, self.read)[0], 1)
+            self.assertEqual(verdict.evaluate(self.config, 11100, self.read)[0], 1)
             self.statuses[code] = old
         self.p95 = 7.8
-        self.assertEqual(verdict.evaluate(self.config, 1100, self.read)[0], 1)
+        self.assertEqual(verdict.evaluate(self.config, 11100, self.read)[0], 1)
         self.p95, self.slope = 7, 151
-        self.assertEqual(verdict.evaluate(self.config, 1100, self.read)[0], 1)
+        self.assertEqual(verdict.evaluate(self.config, 11100, self.read)[0], 1)
 
     def test_missing_baseline_or_wrong_restart(self):
         del self.config["baseline"]["499"]
         with self.assertRaises(KeyError):
-            verdict.evaluate(self.config, 1100, self.read)
+            verdict.evaluate(self.config, 11100, self.read)
         self.config["version_at_restart"]["restart"] = 90
-        self.assertEqual(verdict.evaluate(self.config, 1100, self.read)[0], 2)
+        self.assertEqual(verdict.evaluate(self.config, 11100, self.read)[0], 2)

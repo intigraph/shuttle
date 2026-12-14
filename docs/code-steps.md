@@ -45,7 +45,11 @@ The command must emit one JSON object of finite numeric measurements
 (up to 4096 bytes). Use simple ASCII identifiers for keys. Exit 0 signs
 the primary step (PASS), 1 the fail step (FAIL), and 2 the refused step
 (REFUSED). A timeout, malformed output, launch error or other status signs
-the indeterminate step. Tick exits 1 for all recorded non-pass outcomes
+the indeterminate step, with one exception. A read-only command declared
+with `"gate": true` in the definition may exit 75 with valid measurements
+to report WAIT. Tick exits zero and releases the claim without appending
+a transition. The next event can deliver the same visit. Never enable
+this for commands with side effects. Tick exits 1 for all recorded non-pass outcomes
 and 2 for admission or recording errors. Schedule export even after failure.
 
 The local claim under `ticks/` persists across crashes. A duplicate delivery
@@ -115,20 +119,36 @@ an unfinished window cannot pass.
 ## Serial landing
 
 Use one run of `examples/serial-landing.json` per ordered batch with the
-first change already queued. Bind each step to a separate reviewed command
-spec (visit 1). On a predecessor's completed landing event, dispatch
-`verify_first` or `verify_second`. Its command must independently confirm
-the expected repository, change, merged revision and required checks.
-Ignore unrelated and pending events before dispatch. Never infer a merge
-from queue disappearance.
+first change already queued. Prepare a reviewed batch JSON file with
+`run`, `repository` (owner/repo), absolute `bridge` executable path,
+`bridge_sha256`, and an ordered `changes` array of three objects with
+integer `number` and full commit `head`. Generate the bindings once with
+`examples/landing.py --specs batch.json`. Save each value of the output
+map as its own tick spec and pin the file hashes in the scheduler.
+The generated commands bind the run, visit, step, script and batch.
+Keep the bridge and configuration immutable.
 
-Only a signed verification pass enables the corresponding `submit_second`
-or `submit_third` tick. Bind each submission to the reviewed head and
-require a confirmed queue receipt. An uncertain receipt ends the run as
-unknown. Reconcile externally before any further submission. The final
-`submitted` state records queue admission only. The definition supplies
-ordering within one run. Event routing, repository access and queue
-commands remain with the authorized integration.
+The authorized integration supplies the bridge. It receives four arguments
+`observe|enqueue OWNER/REPO NUMBER HEAD`. It must enforce the head
+precondition at submission and return one JSON receipt with `repository`,
+`number`, `head` and `state` on exit zero. A nonzero exit or unreadable
+receipt is indeterminate. Use `refused` for a denied operation.
+
+* Route CD's DEPLOYED notification for the predecessor to its verify
+  tick. A process start change can also trigger verification. Either
+  signal is a wakeup only. The bridge must independently fetch the merge
+  commit, required checks and served `/version`. For `deployed`, return
+  `checks` equal to `success` and matching full `merge_sha` and `git_sha`.
+  Return `failed` for definitive failure, or `queued`, `pending` or
+  `deploying` to leave the visit due until another event. Do not infer
+  success from queue disappearance.
+* Route the signed verify transition to the next submission tick.
+  Only a `queued` receipt for that exact change confirms admission.
+  Reconcile uncertain submissions externally. The final `submitted`
+  state confirms admission of the third change.
+
+Shuttle does not subscribe to CD or install a queue client. Configure
+the event source and bridge before starting a batch.
 
 ### Episode verdict profile
 
@@ -145,10 +165,16 @@ inputs in the pinned configuration in place of generic selectors and limits.
 * `baseline` must contain numeric values for `"499"` and `"5xx"`,
   expressed as maximum request counts for a comparable window. Supply
   complete status series. Missing status codes count as zero.
+* Also set `baseline.restart` to the reviewed historical process start
+  and `baseline.max_slope_increase_mib_per_hour` to the approved nonnegative
+  allowance. The rule queries the same host from age ten minutes through
+  the candidate end age and checks the historical process start throughout
+  that range. Missing or mixed baseline evidence cannot pass.
 
 This profile includes the recycle second, capped at restart plus one hour.
 If the window includes a sample from another process, verification refuses.
 The result records client count and p95, server p95 for /episode, status
 counts and anonymous memory slope. Passing requires client p95 at most
-7.79 seconds, slope at most 150 MiB/h, zero 408s, and both 499 and combined
+7.79 seconds, slope at most the historical slope plus the allowance,
+zero 408s, and both 499 and combined
 5xx counts within their respective baselines.

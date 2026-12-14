@@ -48,7 +48,7 @@ def episode_pass(numbers, baseline):
         if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
             raise ValueError("invalid error baseline")
     return (numbers["p95_seconds"] <= 7.79
-            and numbers["anonymous_mib_per_hour"] <= 150
+            and numbers["anonymous_mib_per_hour"] <= numbers["slope_limit_mib_per_hour"]
             and numbers["status_408"] == 0
             and numbers["status_5xx"] <= baseline["5xx"]
             and numbers["status_499"] <= baseline["499"])
@@ -119,6 +119,24 @@ def evaluate(config, now, read=query):
         numbers.update(client_count=count, server_p95_seconds=server_p95,
                        status_499=statuses.get("499", 0),
                        status_5xx=sum(v for k, v in statuses.items() if k.startswith("5")))
+        baseline = config["baseline"]
+        previous = baseline["restart"]
+        delta = baseline["max_slope_increase_mib_per_hour"]
+        if (type(previous) is not int or previous <= 0 or previous + 600 + duration >= start
+                or type(delta) not in (int, float) or not math.isfinite(delta) or delta < 0):
+            raise ValueError("invalid baseline restart or slope allowance")
+        previous_end = previous + 600 + duration
+
+        def historical(expr):
+            row, = read(config["url"], expr, previous_end)
+            return number(row)
+
+        if (historical(f"min_over_time({process}{span})") != previous
+                or historical(f"max_over_time({process}{span})") != previous):
+            raise ValueError("baseline window crossed a restart")
+        prior = historical(f"deriv({metrics['anonymous_bytes']}{span})") * 3600 / 2**20
+        numbers.update(baseline_restart=previous, baseline_end=previous_end,
+                       baseline_mib_per_hour=prior, slope_limit_mib_per_hour=prior + delta)
         return int(not episode_pass(numbers, config["baseline"])), numbers
     limits = config["limits"]
     passed = (p95 <= limits["max_p95_seconds"]
