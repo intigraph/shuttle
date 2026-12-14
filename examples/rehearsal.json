@@ -1,0 +1,13 @@
+{
+  "name": "rehearsal",
+  "initial": "ready",
+  "terminal": ["passed", "failed", "refused", "unknown"],
+  "transitions": [
+    {"from": "ready", "step": "measure", "to": "passed",
+     "code": {"command": "disposable-rehearsal", "fail": "reject",
+              "refused": "stop", "indeterminate": "inspect"}},
+    {"from": "ready", "step": "reject", "to": "failed"},
+    {"from": "ready", "step": "stop", "to": "refused"},
+    {"from": "ready", "step": "inspect", "to": "unknown"}
+  ]
+}

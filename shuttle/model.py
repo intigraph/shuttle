@@ -39,6 +39,7 @@ class Transition:
     # aegis:stepPerformer requires an AgentType, not a signing identity.
     # v1 signatures cover neither this metadata nor the definition digest.
     performer: str | None = None
+    code: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -115,11 +116,14 @@ def parse_definition(raw: dict) -> Definition:
                 seed=_parse_seed(name, t),
                 on_abandon=t.get("on_abandon"),
                 performer=_parse_performer(name, t),
+                code=t.get("code"),
             )
         except (KeyError, TypeError) as exc:
             raise WorkflowError(
                 f"definition '{name}': every transition needs step/from/to ({t!r})"
             ) from exc
+        if "code" in t and tr.code is None:
+            raise WorkflowError(f"step '{tr.step}' needs a code declaration")
         key = (tr.step, tr.from_state)
         if key in seen:
             raise WorkflowError(
@@ -135,6 +139,8 @@ def parse_definition(raw: dict) -> Definition:
         transitions.append(tr)
 
     for tr in transitions:
+        if tr.code is not None:
+            _check_code(tr, [t for t in transitions if t.from_state == tr.from_state])
         if tr.on_abandon is None:
             continue
         if tr.seed is None:
@@ -157,6 +163,29 @@ def parse_definition(raw: dict) -> Definition:
         terminal=tuple(terminal),
         transitions=tuple(transitions),
     )
+
+
+def _check_code(tr, edges):
+    """A code visit has exactly one command and four distinct result edges."""
+    code = tr.code
+    branches = ("fail", "refused", "indeterminate")
+    if (not isinstance(code, dict) or set(code) != {"command", *branches}
+            or any(not isinstance(v, str) or not v.strip() for v in code.values())):
+        raise WorkflowError(f"step '{tr.step}' needs command, fail, refused and indeterminate")
+    steps = {tr.step, *(code[k] for k in branches)}
+    if (len(steps) != 4 or steps != {t.step for t in edges}
+            or any(t.seed or t.performer or (t is not tr and t.code is not None)
+                   for t in edges)):
+        raise WorkflowError(f"code state '{tr.from_state}' needs four exclusive outcome steps")
+
+
+def due_code(defn, events):
+    """Replay one run and select at most one (transition, visit)."""
+    current = fold_transitions(defn, events)
+    for edge in defn.transitions:
+        if edge.from_state == current and edge.code is not None:
+            return edge, entries(defn, events, current)
+    return None
 
 
 def _parse_performer(name: str, raw: dict) -> str | None:

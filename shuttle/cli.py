@@ -10,7 +10,6 @@ shared record they meet in.
 from __future__ import annotations
 
 import argparse
-import datetime
 import json
 import sys
 from pathlib import Path
@@ -21,62 +20,7 @@ from . import model, quipu_client as qc, seeds, signing, state, windows
 from . import verification, record_cli
 from . import definitions, definition_record
 from .record_cli import cmd_keys_init
-
-
-def now_iso() -> str:
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-class CliError(RuntimeError):
-    pass
-
-
-def _index(root=None, *, records=None) -> tuple[dict[str, model.Definition], dict[str, dict]]:
-    """Fold the log: definitions by name, runs by id (definition, start
-    month, events). The fold IS the read model; corruption is loud."""
-    defs: dict[str, model.Definition] = {}
-    runs: dict[str, dict] = {}
-    for rec in state.records(root) if records is None else records:
-        t = rec.get("type")
-        if t == "define":
-            defs[rec["name"]] = model.parse_definition(rec)
-        elif t == "start":
-            runs[rec["run"]] = {
-                "definition": rec["definition"],
-                "window": windows.month_of(rec["at"]),
-                "events": [],
-                **{k: rec[k] for k in ('definition_digest', 'definition_version', 'parameters') if k in rec},
-            }
-        elif t == "transition":
-            if rec["run"] not in runs:
-                raise CliError(f"log corrupt: transition for unknown run '{rec['run']}'")
-            runs[rec["run"]]["events"].append(
-                model.Event(
-                    run=rec["run"],
-                    step=rec["step"],
-                    from_state=rec["from"],
-                    to_state=rec["to"],
-                    at=rec["at"],
-                    agent=rec["agent"],
-                    signature=rec["signature"],
-                )
-            )
-    return defs, runs
-
-
-def _run_state(defs, runs, run_id: str) -> tuple[model.Definition, dict, str]:
-    if run_id not in runs:
-        raise CliError(f"unknown run '{run_id}'")
-    run = runs[run_id]
-    if 'definition_digest' in run:
-        raw = definitions.resolve(run['definition'], run['definition_version'], run['definition_digest'])
-        definition_record.pin(raw, run['definition_digest'], run.get('parameters', {}))
-        defn = model.parse_definition(raw)
-        return defn, run, model.fold_transitions(defn, run['events'])
-    if run["definition"] not in defs:
-        raise CliError(f"run '{run_id}' references undefined workflow '{run['definition']}'")
-    defn = defs[run["definition"]]
-    return defn, run, model.fold_transitions(defn, run["events"])
+from .run_log import CliError, _advance, _index, _run_state, now_iso
 
 
 def cmd_define(args) -> int:
@@ -138,33 +82,6 @@ def cmd_start(args) -> int:
     return 0
 
 
-def _advance(defn, run, run_id, current, step, agent, at, evidence=None) -> str:
-    """Validate, sign and append one transition; returns the to-state."""
-    to_state = model.validate_advance(defn, current, step)
-    sig = signing.sign_transition(
-        agent, export_mod.run_iri(run_id), step, current, to_state, at
-    )
-    rec = {
-        "type": "transition",
-        "run": run_id,
-        "definition": run["definition"],
-        "window": run["window"],
-        "step": step,
-        "from": current,
-        "to": to_state,
-        "at": at,
-        "agent": agent,
-        "signature": sig,
-        **{k: run[k] for k in ('definition_digest', 'definition_version') if k in run},
-    }
-    if evidence:
-        rec["evidence"] = evidence
-    state.append(rec)
-    terminal = " (terminal)" if to_state in defn.terminal else ""
-    print(f"run '{run_id}': {current} -[{step}]-> {to_state}{terminal}")
-    return to_state
-
-
 def cmd_definition(args) -> int:
     raw = definitions.resolve(args.name, args.version, args.digest)
     print(json.dumps({'definition': raw, 'digest': definition_record.digest(raw)}, sort_keys=True))
@@ -172,9 +89,12 @@ def cmd_definition(args) -> int:
 
 
 def cmd_advance(args) -> int:
-    defs, runs = _index()
-    defn, run, current = _run_state(defs, runs, args.run)
-    _advance(defn, run, args.run, current, args.step, args.agent, args.at or now_iso())
+    with state.locked():
+        defs, runs = _index()
+        defn, run, current = _run_state(defs, runs, args.run)
+        if model.due_code(defn, run["events"]):
+            raise CliError("code outcomes require shuttle tick")
+        _advance(defn, run, args.run, current, args.step, args.agent, args.at or now_iso())
     return 0
 
 
@@ -370,6 +290,9 @@ def main(argv: list[str] | None = None) -> int:
     rc.add_argument("run", nargs="?", help="one run (default: every run)")
     rc.add_argument("--agent", required=True, help="the agent that signs the advances")
     rc.set_defaults(fn=cmd_reconcile)
+
+    from . import tick
+    tick.register(sub)
 
     st = sub.add_parser("status", help="run state(s), folded from the log")
     st.add_argument("run", nargs="?")
