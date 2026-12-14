@@ -169,8 +169,10 @@ def _check_code(tr, edges):
     """A code visit has exactly one command and four distinct result edges."""
     code = tr.code
     branches = ("fail", "refused", "indeterminate")
-    if (not isinstance(code, dict) or set(code) != {"command", *branches}
-            or any(not isinstance(v, str) or not v.strip() for v in code.values())):
+    if (not isinstance(code, dict) or set(code) - {"gate"} != {"command", *branches}
+            or ("gate" in code and code["gate"] is not True)
+            or any(not isinstance(code[k], str) or not code[k].strip()
+                   for k in ("command", *branches))):
         raise WorkflowError(f"step '{tr.step}' needs command, fail, refused and indeterminate")
     steps = {tr.step, *(code[k] for k in branches)}
     if (len(steps) != 4 or steps != {t.step for t in edges}

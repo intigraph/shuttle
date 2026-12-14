@@ -3,7 +3,7 @@
   "initial": "first_pending",
   "terminal": ["submitted", "failed", "refused", "unknown"],
   "transitions": [
-    {"step": "verify_first", "to": "second_ready", "code": {"command": "verify_first", "fail": "fail_verify_first", "refused": "refuse_verify_first", "indeterminate": "inspect_verify_first"}, "from": "first_pending"},
+    {"step": "verify_first", "to": "second_ready", "code": {"gate": true, "command": "verify_first", "fail": "fail_verify_first", "refused": "refuse_verify_first", "indeterminate": "inspect_verify_first"}, "from": "first_pending"},
     {"from": "first_pending", "step": "fail_verify_first", "to": "failed"},
     {"from": "first_pending", "step": "refuse_verify_first", "to": "refused"},
     {"from": "first_pending", "step": "inspect_verify_first", "to": "unknown"},
@@ -11,7 +11,7 @@
     {"from": "second_ready", "step": "fail_submit_second", "to": "failed"},
     {"from": "second_ready", "step": "refuse_submit_second", "to": "refused"},
     {"from": "second_ready", "step": "inspect_submit_second", "to": "unknown"},
-    {"step": "verify_second", "to": "third_ready", "code": {"command": "verify_second", "fail": "fail_verify_second", "refused": "refuse_verify_second", "indeterminate": "inspect_verify_second"}, "from": "second_pending"},
+    {"step": "verify_second", "to": "third_ready", "code": {"gate": true, "command": "verify_second", "fail": "fail_verify_second", "refused": "refuse_verify_second", "indeterminate": "inspect_verify_second"}, "from": "second_pending"},
     {"from": "second_pending", "step": "fail_verify_second", "to": "failed"},
     {"from": "second_pending", "step": "refuse_verify_second", "to": "refused"},
     {"from": "second_pending", "step": "inspect_verify_second", "to": "unknown"},

@@ -131,6 +131,20 @@ class SerialLanding(unittest.TestCase):
         self.assertEqual(len(state.records()), 6)
         self.assertEqual(state.records()[-1]["to"], "submitted")
 
+    def test_pending_gate_leaves_same_visit_due(self):
+        for step, submit in (("verify_first", "submit_second"), ("verify_second", "submit_third")):
+            before = state.records()
+            self.assertEqual(self.deliver(step, 75), 0)
+            self.assertEqual(state.records(), before)
+            self.assertEqual(self.deliver(submit), 2)
+            self.assertEqual(self.deliver(step), 0)
+            self.assertEqual(self.deliver(submit), 0)
+
+    def test_submission_cannot_release_claim_with_wait(self):
+        self.assertEqual(self.deliver("verify_first"), 0)
+        self.assertEqual(self.deliver("submit_second", 75), 1)
+        self.assertEqual(state.records()[-1]["to"], "unknown")
+
     def test_uncertain_predecessor_halts_batch(self):
         self.assertEqual(self.deliver("verify_first", 3), 1)
         with mock.patch.object(tick, "perform") as perform:

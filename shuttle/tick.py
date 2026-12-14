@@ -100,6 +100,14 @@ def execute(args):
         result = perform(spec)
         evidence = dict(result, command=spec["command"], visit=visit, step=edge.step,
                         spec_sha256=args.sha256, executable_sha256=spec["executable_sha256"])
+        # Only read-only gates may release an unconsumed visit for redelivery.
+        if edge.code.get("gate") and result.get("exit") == 75:
+            with state.locked():
+                if before != _snapshot(args.run):
+                    raise ValueError("run changed during gate check")
+                claim.rmdir()
+            print(json.dumps(dict(evidence, outcome="WAIT"), sort_keys=True))
+            return 0
         (claim / "result.json").write_text(json.dumps(evidence))
         outcome = result["outcome"]
         step = edge.step if outcome == "PASS" else edge.code[outcome.lower()]
