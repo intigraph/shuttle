@@ -129,3 +129,26 @@ unknown. Reconcile externally before any further submission. The final
 `submitted` state records queue admission only. The definition supplies
 ordering within one run. Event routing, repository access and queue
 commands remain with the authorized integration.
+
+### Episode verdict profile
+
+For the Quipu episode rule, supply `profile` equal to `episode`, the same
+`url`, `restart`, `next_recycle` and `expected_revision` fields, and these
+inputs in the pinned configuration in place of generic selectors and limits.
+
+* `version_at_restart` contains `restart` and the full `git_sha` captured
+  from the served `/version` response for that process at startup. Capture
+  this before recycle so the successor's revision cannot replace it.
+* `hostname` identifies the host running quipu.service. `client_matchers`
+  contains the reviewed PromQL label matchers without braces. Use the
+  same client population as the baseline.
+* `baseline` must contain numeric values for `"499"` and `"5xx"`,
+  expressed as maximum request counts for a comparable window. Supply
+  complete status series. Missing status codes count as zero.
+
+This profile includes the recycle second, capped at restart plus one hour.
+If the window includes a sample from another process, verification refuses.
+The result records client count and p95, server p95 for /episode, status
+counts and anonymous memory slope. Passing requires client p95 at most
+7.79 seconds, slope at most 150 MiB/h, zero 408s, and both 499 and combined
+5xx counts within their respective baselines.
