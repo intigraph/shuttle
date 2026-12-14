@@ -6,6 +6,13 @@ All notable changes to shuttle. The format follows
 section here; CI refuses a version with no section (see
 [Releasing](https://scbrown.github.io/shuttle/releasing.html)).
 
+## [0.13.0](https://github.com/intigraph/shuttle/compare/v0.12.0...v0.13.0) (2026-12-14)
+
+
+### Features
+
+* **driver:** code steps, gates and a tick executor ([#60](https://github.com/intigraph/shuttle/issues/60)) ([415ddfe](https://github.com/intigraph/shuttle/commit/415ddfecd51d160b4efd8891422533a556eb5ab4))
+
 ## [0.12.0](https://github.com/intigraph/shuttle/compare/v0.11.0...v0.12.0) (2026-12-02)
 
 
