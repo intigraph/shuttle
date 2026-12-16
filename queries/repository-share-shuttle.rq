@@ -12,18 +12,19 @@ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 # edge also pulls private operational literals into a public release artifact.
 # Public entity identity (aegis-ro425e.18): the selection below reads the
 # producer store's internal names unchanged; the outer CONSTRUCT republishes
-# every entity under https://w3id.org/intigraph/<repo>/id/ and links each new
-# subject to its old name with owl:sameAs, so stores holding an older pendant
-# keep resolving. Every stack repository uses the same rewrite, so the same
-# thing gets the same public IRI in every pendant. Predicates and classes are
+# every entity under https://w3id.org/intigraph/<repo>/id/. Former internal
+# names are not published, including owl:sameAs aliases (quipu #1254).
+# An older pendant keeps its own names without gaining links from this one.
+# Every stack repository uses the same rewrite, so the same thing gets the
+# same public IRI in every pendant. Predicates and classes are
 # vocabulary and are left alone; so are the review-pinned publication-policy
 # rule IRIs that the receiver verifier checks by name.
 # former-namespace (aegis-3r1): the aegis: prefix is unowned-vocabulary (the
 # stack-wide pendant predicates/classes; no w3id owner is published, and the
 # shipped shapes validate these names). Every other old-namespace string below
-# is an alias: a producer-store entity name selected, renamed, and kept
-# resolvable through owl:sameAs. Neither may be renamed in this repo alone.
-CONSTRUCT { ?publicSubject ?p ?publicObject . ?publicSubject owl:sameAs ?formerSubject }
+# is a producer-store entity name selected and renamed; the former name is
+# never published. Neither may be renamed in this repo alone.
+CONSTRUCT { ?publicSubject ?p ?publicObject }
 WHERE {
 { SELECT ?s ?p ?o WHERE {
   {
@@ -116,5 +117,4 @@ WHERE {
     IF(STRSTARTS(?objectText, "https://quipu.dev/knowledge/") && !STRSTARTS(?objectText, "https://quipu.dev/knowledge/publication-policy/"),
        IRI(CONCAT("https://w3id.org/intigraph/quipu/id/idea/", STRAFTER(?objectText, "https://quipu.dev/knowledge/"))), ?unmapped),
     ?o) AS ?publicObject)
-  BIND(IF(?publicSubject != ?s, ?s, ?unmapped) AS ?formerSubject)
 }
