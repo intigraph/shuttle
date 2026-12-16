@@ -6,6 +6,13 @@ All notable changes to shuttle. The format follows
 section here; CI refuses a version with no section (see
 [Releasing](https://scbrown.github.io/shuttle/releasing.html)).
 
+## [0.13.1](https://github.com/intigraph/shuttle/compare/v0.13.0...v0.13.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **pendant:** publish no owl:sameAs former-name aliases ([#62](https://github.com/intigraph/shuttle/issues/62)) ([7dde7af](https://github.com/intigraph/shuttle/commit/7dde7af0ba46b5f407bd9c3a41418e8038b7448e))
+
 ## [0.13.0](https://github.com/intigraph/shuttle/compare/v0.12.0...v0.13.0) (2026-12-14)
 
 
