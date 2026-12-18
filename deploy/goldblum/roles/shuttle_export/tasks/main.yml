@@ -1,0 +1,39 @@
+---
+- name: the run-log owner is set explicitly
+  ansible.builtin.assert:
+    that: shuttle_export_user | length > 0
+    fail_msg: set shuttle_export_user to the account that owns the run log
+
+- name: config dir
+  ansible.builtin.file:
+    path: /etc/shuttle-export
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: environment
+  ansible.builtin.template:
+    src: env.j2
+    dest: /etc/shuttle-export/env
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - shuttle-export.service
+    - shuttle-export.timer
+
+- name: timer enabled and started
+  ansible.builtin.systemd:
+    name: shuttle-export.timer
+    enabled: true
+    state: started
+    daemon_reload: true

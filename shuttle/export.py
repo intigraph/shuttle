@@ -17,7 +17,9 @@ What a transition exports (the camayoc workflow slice,
 - a re-asserted `core:currentState` on the run — derived convenience; the
   events are the truth, nothing is mutated in place.
 
-Pre-export, shuttle verifies its OWN signature (fail fast on key drift);
+Pre-export, shuttle verifies its OWN signature. A record that does not
+verify (key drift, an edited log, or a legacy start written before starts
+were signed) is quarantined and reported, never exported as signed;
 consumers re-verify from the graph via `shuttle verify`.
 """
 
@@ -164,10 +166,28 @@ def _knot_for(rec: dict, seq: int) -> dict:
     }
 
 
+LEGACY_UNSIGNED_START = "legacy-unsigned-start"
+
+
+class UnsignedLegacyStart(ExportError):
+    """A start written before shuttle signed starts: it carries no signature."""
+
+
+def quarantine_reason(exc: Exception, verified: bool) -> str:
+    if isinstance(exc, UnsignedLegacyStart):
+        return LEGACY_UNSIGNED_START
+    return "export-failed" if verified else "signature-unverified"
+
+
 def verify_own_signature(rec: dict) -> None:
     """Fail fast on key drift BEFORE export: the record's signature must
     verify under the agent's current local key."""
     if rec.get("type") == "start":
+        if not rec.get("signature"):
+            raise UnsignedLegacyStart(
+                f"run '{rec.get('run')}' start at {rec.get('at')} has no signature "
+                "(written before shuttle signed starts); quarantined, never "
+                "exported as signed")
         if not signing.verify_start(signing.public_key_hex(rec["agent"]), rec, run_iri(rec["run"])):
             raise ExportError("run start signature missing or invalid; refusing export")
         return
@@ -237,18 +257,18 @@ def export(root=None, strict: bool = False) -> dict:
     for seq in range(start, len(recs)):
         rec = recs[seq]
 
-        # OUTSIDE the quarantine, deliberately. An unverifiable signature is
-        # not a bad record to step over — stepping over it would advance the
-        # watermark past an integrity failure and drop it from the record
-        # forever, which is a worse silent loss than the stall the quarantine
-        # exists to prevent. Key drift and a tampered log must still stop the
-        # drain.
-        if rec.get("type") in ("start", "transition"):
-            verify_own_signature(rec)
-            if 'definition_digest' in rec:
-                pinned_runs.checked(rec)
-
+        verified = rec.get("type") not in ("start", "transition")
         try:
+            # INSIDE the quarantine. A start recorded before shuttle signed
+            # starts has no signature at all; stopping on it stalled every
+            # later record behind ~1800 legacy starts. An unverifiable record
+            # is quarantined, counted and reported (stderr, exit 1, the
+            # quarantine file), never exported as signed; strict still stops.
+            if rec.get("type") in ("start", "transition"):
+                verify_own_signature(rec)
+                if 'definition_digest' in rec:
+                    pinned_runs.checked(rec)
+                verified = True
             body = _knot_for(rec, seq)
             month = body.pop("_month")
             if month not in months:
@@ -291,6 +311,10 @@ def export(root=None, strict: bool = False) -> dict:
                 declared.add((month, name))
 
             qc.post("/knot", body)
+        except signing.SigningError:
+            # The key itself is unavailable: a host fault, not a bad record.
+            # Quarantining would step the watermark over the whole log.
+            raise
         except Exception as exc:  # noqa: BLE001 - reported, not swallowed
             if strict:
                 raise
@@ -300,6 +324,7 @@ def export(root=None, strict: bool = False) -> dict:
                     "type": rec.get("type"),
                     "run": rec.get("run") or rec.get("name"),
                     "at": rec.get("at"),
+                    "reason": quarantine_reason(exc, verified),
                     "error": str(exc),
                 }
             )
@@ -316,4 +341,6 @@ def export(root=None, strict: bool = False) -> dict:
         "total": len(recs),
         "windows": sorted(months),
         "quarantined": quarantined,
+        "legacy_unsigned": sum(
+            1 for q in quarantined if q["reason"] == LEGACY_UNSIGNED_START),
     }

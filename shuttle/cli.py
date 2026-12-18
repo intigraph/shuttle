@@ -165,7 +165,13 @@ def cmd_export(args) -> int:
         f"logged to the state directory:",
         file=sys.stderr,
     )
+    legacy = summary.get("legacy_unsigned") or 0
+    if legacy:
+        print(f"  {legacy} legacy unsigned start(s) quarantined, none exported "
+              "as signed", file=sys.stderr)
     for entry in skipped:
+        if entry.get("reason") == export_mod.LEGACY_UNSIGNED_START:
+            continue
         print(
             f"  seq {entry['seq']} {entry.get('type')} "
             f"{entry.get('run')}: {entry['error']}",

@@ -261,7 +261,62 @@ class CliFlowTests(EnvIsolatedCase):
         log.write_text("\n".join(lines) + "\n")
         with mock.patch.object(qc, "probe_graph_kinds", return_value=[]):
             code, _ = self.run_cli("export")
-        self.assertEqual(2, code, "a tampered log must refuse to export")
+        self.assertEqual(1, code, "a tampered record is reported, exit nonzero")
+        # Quarantined, never exported: no knot carries the tampered event.
+        self.assertFalse([b for p, b in self.posts
+                          if p == "/knot" and "TransitionEvent" in b["turtle"]])
+        quarantined = state.quarantine(Path(self._state.name))
+        self.assertEqual(["signature-unverified"], [q["reason"] for q in quarantined])
+        self.assertEqual(3, state.watermark(Path(self._state.name)))
+
+    def test_strict_still_stops_on_a_signature_that_does_not_verify(self):
+        self.run_cli("define", self._define())
+        self.run_cli("start", "triage", "r1", "--agent", "agent-a",
+                     "--at", "2026-08-01T00:00:00Z")
+        log = Path(self._state.name) / "runs.jsonl"
+        lines = log.read_text().splitlines()
+        rec = json.loads(lines[-1])
+        rec["state"] = "done"
+        lines[-1] = json.dumps(rec)
+        log.write_text("\n".join(lines) + "\n")
+        with self.assertRaises(export.ExportError):
+            export.export(Path(self._state.name), strict=True)
+        self.assertEqual(1, state.watermark(Path(self._state.name)))
+
+    def test_legacy_unsigned_starts_are_quarantined_and_the_drain_proceeds(self):
+        """Starts written before shuttle signed starts carry no signature.
+
+        Verification used to run outside the quarantine, so the first one
+        stopped the drain and every later signed start stayed unexported.
+        """
+        root = Path(self._state.name)
+        self.run_cli("define", self._define())
+        self.run_cli("start", "triage", "legacy", "--agent", "agent-a",
+                     "--at", "2026-08-01T00:00:00Z")
+        log = root / "runs.jsonl"
+        lines = log.read_text().splitlines()
+        rec = json.loads(lines[-1])
+        del rec["signature"]
+        lines[-1] = json.dumps(rec)
+        log.write_text("\n".join(lines) + "\n")
+        self.run_cli("advance", "legacy", "--step", "claim", "--agent", "agent-a")
+        self.run_cli("start", "triage", "fresh", "--agent", "agent-a",
+                     "--at", "2026-08-02T00:00:00Z")
+        with mock.patch.object(qc, "probe_graph_kinds", return_value=[]):
+            summary = export.export(root)
+
+        self.assertEqual(4, state.watermark(root), "the drain reaches the log head")
+        self.assertEqual(1, summary["legacy_unsigned"])
+        self.assertEqual([("legacy", "legacy-unsigned-start")],
+                         [(q["run"], q["reason"]) for q in summary["quarantined"]])
+        runs = [b["turtle"] for p, b in self.posts
+                if p == "/knot" and "a qp:WorkflowRun" in b["turtle"]]
+        # The legacy start is never exported (signed or otherwise); the
+        # signed one behind it is, with its signature.
+        self.assertFalse([t for t in runs if "run:legacy>" in t])
+        fresh = [t for t in runs if "run:fresh>" in t]
+        self.assertEqual(1, len(fresh))
+        self.assertIn("core:signature", fresh[0])
 
     def test_freeze_window_posts_the_freeze_and_updates_the_open_dataset(self):
         code, out = self.run_cli("freeze-window", "2026-07", "--agent", "op")
