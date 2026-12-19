@@ -16,7 +16,7 @@
       "source": "shuttle/cli.py",
       "subject": "http://aegis.gastown.local/ontology/code/shuttle/shuttle%2Fcli.py",
       "summary": "The CLI executes reviewed code steps, publishes complete workflow definitions to Quipu, pins run definition digests and parameters, and preserves signed append-only history with explicit verification.",
-      "source_sha256": "a5de0b82c22707b9dd754c5f5770f54a020aaf4c4904764117d002ba55494815",
+      "source_sha256": "ab26b5327e8fb20e3c6a98ccd6b5ff46319f2a2456a3aac5c9785de028f88e26",
       "properties": {
         "interfaceKind": "CLI",
         "publicName": "shuttle"
@@ -111,7 +111,7 @@
       "source": "docs/operating.md",
       "subject": "http://aegis.gastown.local/ontology/doc/shuttle/docs%2Foperating.md",
       "summary": "Read the operational command and environment contract before exporting or freezing workflow history.",
-      "source_sha256": "04d29b3c20d8cfc617ddff61a352abfe7bd2c9e0f392831c32c563f4a860b24c",
+      "source_sha256": "235d119374f7afb8b4fa31afcc78894dd4156e53c94ae5f15fed03c3bccd5279",
       "properties": {
         "startHereOrder": 2
       }

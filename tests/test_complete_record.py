@@ -61,8 +61,11 @@ class CompleteRecord(base.EnvIsolatedCase):
         log = Path(self._state.name) / 'runs.jsonl'
         log.write_text(log.read_text().replace('"state": "open"', '"state": "done"'))
         with self.assertRaises(export.ExportError):
-            export.export()
+            export.export(strict=True)
         self.assertEqual(1, state.watermark())
+        summary = export.export()
+        tampered = [q for q in summary['quarantined'] if q['type'] == 'start']
+        self.assertEqual(['signature-unverified'], [q['reason'] for q in tampered])
 
     def test_verify_survives_deleted_local_log_and_keys_then_rejects_remote_tamper(self):
         self.flow()

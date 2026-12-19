@@ -25,6 +25,19 @@ the second field, and CI asserts the shape, so treat it as an interface.
 The log is append-only. Never edit it by hand. A bad record is quarantined
 by `export`, not rewritten.
 
+`export` verifies each start and transition against the agent's local key
+before posting it. A record that does not verify is quarantined (reason
+`signature-unverified`) and never exported. A start written before starts
+were signed has no signature at all; it is quarantined as
+`legacy-unsigned-start`, counted in the summary, and never exported as
+signed. A missing key is not a bad record: the drain stops instead.
+`export --strict` stops on the first failure of any kind.
+
+The drain runs on a timer, not a daemon: the goldblum role draft in
+`deploy/goldblum/roles/shuttle_export` installs a oneshot
+`shuttle-export.service` (run with `--require-existing-keys`, under `flock`)
+and `shuttle-export.timer`.
+
 ## Talking to quipu
 
 | variable | default | meaning |

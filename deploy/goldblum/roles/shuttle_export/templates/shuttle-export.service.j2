@@ -1,0 +1,20 @@
+# shuttle export drain: one pass of the local run log into Quipu windows.
+# Deployed by goldblum role shuttle_export; this file is the reference copy.
+# Exit 1 means records were quarantined (stderr + quarantine.jsonl), exit 2 a
+# refusal; both surface as a failed unit, never as silence.
+[Unit]
+Description=shuttle export drain (local run log -> Quipu windows)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User={{ shuttle_export_user }}
+EnvironmentFile=/etc/shuttle-export/env
+# Never generate a key: a missing key stops the drain rather than minting one.
+# flock: a manual export and the timer never advance the watermark together.
+ExecStart=/usr/bin/flock -n {{ shuttle_export_state_dir }}/export.lock {{ shuttle_export_bin }} --require-existing-keys export
+TimeoutStartSec=30min
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes

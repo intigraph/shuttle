@@ -1,0 +1,10 @@
+[Unit]
+Description=drain the shuttle run log into Quipu every {{ shuttle_export_interval }}
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec={{ shuttle_export_interval }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

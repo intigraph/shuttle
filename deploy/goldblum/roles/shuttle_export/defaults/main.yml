@@ -1,0 +1,14 @@
+---
+# Draft role for scbrown/goldblum. Copy to ansible/roles/shuttle_export;
+# the apply is separate and admitted. Drains the local run log into Quipu on
+# a timer: no daemon, one oneshot per tick.
+# The account that owns the run log; set it in host vars (required).
+shuttle_export_user: ""
+shuttle_export_home: "/home/{{ shuttle_export_user }}"
+shuttle_export_bin: "{{ shuttle_export_home }}/.local/bin/shuttle"
+# The owner's own state directory (runs.jsonl + export-watermark.json).
+shuttle_export_state_dir: "{{ shuttle_export_home }}/.local/state/shuttle"
+shuttle_export_quipu_server: "http://localhost:3030"
+# Bearer for Quipu writes; the file is provisioned elsewhere, never here.
+shuttle_export_token_file: ""
+shuttle_export_interval: 15min
