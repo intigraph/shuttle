@@ -6,6 +6,13 @@ All notable changes to shuttle. The format follows
 section here; CI refuses a version with no section (see
 [Releasing](https://scbrown.github.io/shuttle/releasing.html)).
 
+## [0.13.2](https://github.com/intigraph/shuttle/compare/v0.13.1...v0.13.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **export:** quarantine legacy unsigned starts and schedule the drain ([#64](https://github.com/intigraph/shuttle/issues/64)) ([8d5431c](https://github.com/intigraph/shuttle/commit/8d5431cff957c6e4667bdb348e07c6e45f57eff8))
+
 ## [0.13.1](https://github.com/intigraph/shuttle/compare/v0.13.0...v0.13.1) (2026-12-16)
 
 
