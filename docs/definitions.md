@@ -95,3 +95,24 @@ historical inventory, include that class explicitly and read the source kind
 as optional. Leave missing provenance unknown. Verification by run ID still
 uses creation time and the stored record, independent of class and source kind.
 No historical triples, signatures or frozen windows are rewritten.
+
+## Proposed admission rules
+
+[Run validation](workflow-shapes/run.shapes.ttl) requires every `qp:WorkflowRun`
+to have one `core:runOf` IRI typed as a Quipu or Quechua workflow definition,
+one string creation time, at least one string current state and one observed
+source kind. A definition address of the form `urn:shuttle:definition:sha256:`
+followed by 64 lowercase hex digits identifies a pinned run. Only these runs
+must also carry one signature (128 lowercase hex digits) and one complete
+record in `rdf:value` (a string of 1–131072 characters). The shape checks
+format and presence. Shuttle verifies signatures and record contents.
+Ordinary Shuttle starts may be signed or unsigned. Camayoc's
+`cy record workflow-run` can record a finished unpinned run
+without either field.
+
+[Transition validation](workflow-shapes/transition.shapes.ttl) targets only
+Quechua `q:TransitionEvent`, emitted for pinned runs. Each needs one record,
+signature, `core:inRun` IRI typed as `qp:WorkflowRun`, step IRI, performer IRI,
+from and to state strings and end time string. Ordinary Shuttle transitions
+use Quipu `qp:TransitionEvent`, so this shape imposes no requirements on them.
+The run itself still follows the run rules above.

@@ -31,6 +31,8 @@ jobs:
         run: python -m pip install --upgrade pip && python -m pip install -e .
       - name: Compile every source file
         run: python -m py_compile shuttle/*.py tests/*.py
+      - name: Install SHACL test dependencies
+        run: python -m pip install 'pyshacl==0.40.2'
       - name: Unit suite
         run: python -m unittest discover -s tests -v
       - name: Verify release auth and publication boundaries
