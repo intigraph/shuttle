@@ -6,6 +6,13 @@ All notable changes to shuttle. The format follows
 section here; CI refuses a version with no section (see
 [Releasing](https://scbrown.github.io/shuttle/releasing.html)).
 
+## [0.13.5](https://github.com/intigraph/shuttle/compare/v0.13.4...v0.13.5) (2026-12-23)
+
+
+### Bug Fixes
+
+* **seeds:** validate workflow reads and test split project access ([#70](https://github.com/intigraph/shuttle/issues/70)) ([7b75580](https://github.com/intigraph/shuttle/commit/7b75580beb3cbe21848465a38934673dc4c21e15))
+
 ## [0.13.4](https://github.com/intigraph/shuttle/compare/v0.13.3...v0.13.4) (2026-12-23)
 
 
