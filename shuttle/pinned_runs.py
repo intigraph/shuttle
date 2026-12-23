@@ -1,9 +1,9 @@
 """Pinned run records reuse existing RDF terms; phase-two signatures deferred."""
 import json
-from . import definitions, definition_record as dr, model
+from . import definitions, definition_record as dr, model, vocabulary
 
-RUN = 'https://w3id.org/intigraph/quechua/ns#WorkflowRun'
-CORE = 'https://w3id.org/intigraph/camayoc/core/ns#'
+RUN = vocabulary.term('WorkflowRun')
+CORE = vocabulary.CORE
 RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'
 
 
@@ -25,6 +25,7 @@ def start_turtle(rec, run_iri):
     payload = json.dumps(json.dumps(rec, sort_keys=True, ensure_ascii=True))
     return (f'<{run_iri}> a <{RUN}> ; <{RDF}value> {payload} ; '
             f'<{CORE}runOf> <{definitions.content_address(rec["definition_digest"])}> ; '
+            f'<{CORE}sourceKind> "observed" ; '
             f'<{CORE}createdAt> {json.dumps(rec["at"])} ; '
             f'<{CORE}currentState> {json.dumps(rec["state"])} ; '
             f'<{CORE}signature> {json.dumps(rec["signature"])} .\n')

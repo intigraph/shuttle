@@ -1,3 +1,4 @@
+@prefix qp: <https://w3id.org/intigraph/quipu/ns#> .
 @prefix q: <https://w3id.org/intigraph/quechua/ns#> .
 @prefix core: <https://w3id.org/intigraph/camayoc/core/ns#> .
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
@@ -5,11 +6,12 @@
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
 q:PinnedWorkflowRunShape a sh:NodeShape ;
-    sh:targetClass q:WorkflowRun ;
+    sh:targetClass qp:WorkflowRun ;
+    sh:property [ sh:path core:sourceKind ; sh:maxCount 1 ; sh:hasValue "observed" ] ;
     sh:property [ sh:path rdf:value ; sh:minCount 1 ; sh:maxCount 1 ;
         sh:datatype xsd:string ; sh:minLength 1 ; sh:maxLength 131072 ] ;
     sh:property [ sh:path core:runOf ; sh:minCount 1 ; sh:maxCount 1 ;
-        sh:nodeKind sh:IRI ; sh:class q:WorkflowDefinition ] ;
+        sh:nodeKind sh:IRI ; sh:or ( [ sh:class q:WorkflowDefinition ] [ sh:class qp:WorkflowDefinition ] ) ] ;
     sh:property [ sh:path core:createdAt ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
     sh:property [ sh:path core:currentState ; sh:minCount 1 ; sh:datatype xsd:string ] ;
     sh:property [ sh:path core:signature ; sh:minCount 1 ; sh:maxCount 1 ;

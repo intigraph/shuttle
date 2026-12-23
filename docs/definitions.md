@@ -73,9 +73,25 @@ does not recruit jobs. Publication still requires the separately issued scoped
 credential and read-back of both version and digest addresses.
 
 The files in `workflow-shapes/` are exact proposed admission bytes for existing
-Quechua w3id classes. They must be accepted and installed through the governed
+Quipu and Quechua w3id classes. They must be accepted and installed through the governed
 schema/IaC lane before publication. No legacy-namespace fallback, inline shape
 load, graph bootstrap, workflow activation, driver or production st cutover is
 part of these source changes. Rollback stops new publication/consumption and
 revokes the scoped grant through its owner with a higher revision; retain
 published records and existing runs as evidence.
+
+## Reading run starts
+
+Run [observed-runs.rq](../queries/observed-runs.rq) against a run window to
+find both pinned and unpinned starts. Both use Quipu's `qp:WorkflowRun` and
+Camayoc's `core:sourceKind "observed"`, as specified by the
+[ownership snapshot](../tests/fixtures/shuttle-ownership.json) and Shuttle's
+start convention. The `core:runOf` target is a content address for a pin and a
+workflow name IRI otherwise. The complete start remains in `rdf:value`.
+
+Older pinned starts used `https://w3id.org/intigraph/quechua/ns#WorkflowRun`
+without a source kind. The observed query excludes those records. For a
+historical inventory, include that class explicitly and read the source kind
+as optional. Leave missing provenance unknown. Verification by run ID still
+uses creation time and the stored record, independent of class and source kind.
+No historical triples, signatures or frozen windows are rewritten.
