@@ -4,12 +4,7 @@
 
 Shuttle is a Python package (3.11+) with one dependency, `cryptography`, used
 for ed25519 only. Each release publishes a wheel, an sdist and
-`checksums.txt`. Releases after v0.13.5 also have build provenance for the wheel:
-
-```bash
-gh attestation verify shuttle-*.whl --repo intigraph/shuttle \
-  --signer-workflow intigraph/shuttle/.github/workflows/release.yml
-```
+`checksums.txt`.
 
 | route | use it for |
 |---|---|

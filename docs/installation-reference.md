@@ -58,6 +58,14 @@ grep 'shuttle-0.9.1-py3-none-any.whl$' checksums.txt | shasum -a 256 -c
 pipx install ./shuttle-0.9.1-py3-none-any.whl
 ```
 
+Releases after v0.13.5 also have signed build provenance for the wheel. It shows
+that this repository's release workflow built the file, which a checksum cannot:
+
+```bash
+gh attestation verify shuttle-<version>-py3-none-any.whl --repo intigraph/shuttle \
+  --signer-workflow intigraph/shuttle/.github/workflows/release.yml
+```
+
 ## Removal
 
 For a pipx installation, run `pipx uninstall shuttle`.
