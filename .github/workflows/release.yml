@@ -130,13 +130,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      contents: write # attach the bundle to the release
       id-token: write
       attestations: write
     steps:
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      - id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ needs.release.outputs.wheel }}
           subject-digest: ${{ needs.release.outputs.digest }}
+      - name: Attach the signed bundle
+        # Lets an installer verify the wheel without GitHub's attestation API.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          WHEEL: ${{ needs.release.outputs.wheel }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          cp "$BUNDLE" "$RUNNER_TEMP/$WHEEL.sigstore.json"
+          gh release upload "$TAG" "$RUNNER_TEMP/$WHEEL.sigstore.json" --repo "$GITHUB_REPOSITORY"
 
   repository-pendant:
     name: Verify repository pendant

@@ -131,13 +131,34 @@ class ProvenanceTests(unittest.TestCase):
         self.assertEqual(signers, ["attest"])
         job = workflow["jobs"]["attest"]
         self.assertEqual(job["needs"], "release")
-        self.assertEqual(job["permissions"], {"id-token": "write", "attestations": "write"})
-        self.assertEqual(len(job["steps"]), 1)
+        self.assertEqual(job["permissions"], {
+            "contents": "write", "id-token": "write", "attestations": "write"})
+        self.assertEqual(len(job["steps"]), 2)
         self.assertRegex(job["steps"][0]["uses"], r"^actions/attest@[0-9a-f]{40}$")
         self.assertEqual(job["steps"][0]["with"], {
             "subject-name": "${{ needs.release.outputs.wheel }}",
             "subject-digest": "${{ needs.release.outputs.digest }}",
         })
+        self.assertNotIn("uses", job["steps"][1])
+
+    def test_bundle_is_attached_under_the_wheel_name(self):
+        step = self.load("release.yml")["jobs"]["attest"]["steps"][1]
+        self.assertEqual(step["env"]["BUNDLE"], "${{ steps.attest.outputs.bundle-path }}")
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "bin").mkdir()
+            transport = root / "bin/gh"
+            transport.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$CALL_LOG"\ncat "$4" > "$CALL_LOG.sent"\n')
+            transport.chmod(0o700)
+            (root / "attestation.json").write_text("signed")
+            env = {"PATH": f"{root / 'bin'}:/usr/bin:/bin", "BUNDLE": str(root / "attestation.json"),
+                   "WHEEL": "shuttle-0.3.1-py3-none-any.whl", "TAG": "v0.3.1", "RUNNER_TEMP": scratch,
+                   "GITHUB_REPOSITORY": "example/shuttle", "CALL_LOG": str(root / "calls")}
+            subprocess.run(["/bin/bash", "-c", step["run"]], env=env, check=True, timeout=5)
+            self.assertEqual((root / "calls").read_text().splitlines(), [
+                "release", "upload", "v0.3.1", f"{scratch}/shuttle-0.3.1-py3-none-any.whl.sigstore.json",
+                "--repo", "example/shuttle"])
+            self.assertEqual((root / "calls.sent").read_text(), "signed")
 
     def test_caller_grants_every_permission_the_release_jobs_need(self):
         workflow = self.load("release.yml")

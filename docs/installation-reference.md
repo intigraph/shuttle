@@ -59,7 +59,8 @@ pipx install ./shuttle-0.9.1-py3-none-any.whl
 ```
 
 Releases after v0.13.5 also have signed build provenance for the wheel. It shows
-that this repository's release workflow built the file, which a checksum cannot:
+that this repository's release workflow built the file, which a checksum cannot. The
+bundle is also attached to the release as `<wheel>.sigstore.json`.
 
 ```bash
 gh attestation verify shuttle-<version>-py3-none-any.whl --repo intigraph/shuttle \
