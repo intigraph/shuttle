@@ -63,6 +63,7 @@ def verify(folder, tag, revision):
 def wait(tag, revision, attempts=80, pause=time.sleep, run=subprocess.run):
     if not re.fullmatch(r"v\d+\.\d+\.\d+(?:[.-][A-Za-z0-9.-]+)?", tag) or not re.fullmatch("[0-9a-f]{40}", revision):
         raise ValueError("invalid release identity before lookup")
+    forge = publisher.release_provider()
     stem = "shuttle-" + tag + "-repository.pendant.tar.gz"
     last_read = "not attempted"
     for number in range(attempts):
@@ -70,22 +71,7 @@ def wait(tag, revision, attempts=80, pause=time.sleep, run=subprocess.run):
             folder = Path(temp)
             try:
                 result = run(
-                    [
-                        "gh",
-                        "release",
-                        "download",
-                        tag,
-                        "--repo",
-                        "scbrown/shuttle",
-                        "--dir",
-                        temp,
-                        "--pattern",
-                        stem,
-                        "--pattern",
-                        stem + ".sha256",
-                        "--pattern",
-                        stem + ".provenance.json",
-                    ],
+                    forge.download(tag, temp, [stem, stem + ".sha256", stem + ".provenance.json"]),
                     capture_output=True,
                     text=True,
                     timeout=45,
