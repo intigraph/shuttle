@@ -5,7 +5,7 @@
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
-q:WorkflowRunShape a sh:NodeShape ;
+q:PinnedWorkflowRunShape a sh:NodeShape ;
     sh:targetClass qp:WorkflowRun ;
     sh:property [ sh:path core:sourceKind ; sh:maxCount 1 ; sh:hasValue "observed" ] ;
     sh:property [ sh:path core:runOf ; sh:minCount 1 ; sh:maxCount 1 ;
@@ -15,11 +15,8 @@ q:WorkflowRunShape a sh:NodeShape ;
     sh:or (
         [ sh:not [ sh:property [ sh:path core:runOf ;
             sh:pattern "^urn:shuttle:definition:sha256:[0-9a-f]{64}$" ] ] ]
-        q:PinnedWorkflowRunShape
+        [ sh:property [ sh:path rdf:value ; sh:minCount 1 ; sh:maxCount 1 ;
+              sh:datatype xsd:string ; sh:minLength 1 ; sh:maxLength 131072 ] ;
+          sh:property [ sh:path core:signature ; sh:minCount 1 ; sh:maxCount 1 ;
+              sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{128}$" ] ]
     ) .
-
-q:PinnedWorkflowRunShape a sh:NodeShape ;
-    sh:property [ sh:path rdf:value ; sh:minCount 1 ; sh:maxCount 1 ;
-        sh:datatype xsd:string ; sh:minLength 1 ; sh:maxLength 131072 ] ;
-    sh:property [ sh:path core:signature ; sh:minCount 1 ; sh:maxCount 1 ;
-        sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{128}$" ] .

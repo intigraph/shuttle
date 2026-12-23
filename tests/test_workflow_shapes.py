@@ -47,6 +47,18 @@ class WorkflowShapeTests(unittest.TestCase):
                 incomplete.remove((URIRef(export.run_iri(record["run"])), predicate, None))
                 self.check_graph(incomplete, False)
 
+    def test_uppercase_digest_address_is_treated_as_unpinned(self):
+        record = start()
+        graph = self.run_graph(record)
+        run = URIRef(export.run_iri(record['run']))
+        definition = graph.value(run, CORE.runOf)
+        malformed = URIRef('urn:shuttle:definition:sha256:' + 'A' * 64)
+        graph.add((malformed, RDF.type, graph.value(definition, RDF.type)))
+        graph.set((run, CORE.runOf, malformed))
+        graph.remove((run, CORE.signature, None))
+        graph.remove((run, RDF.value, None))
+        self.check_graph(graph)
+
     def test_ordinary_starts(self):
         record = start()
         plain = {k: record[k] for k in ('type', 'run', 'definition', 'state', 'at', 'agent')}

@@ -107,7 +107,8 @@ must also carry one signature (128 lowercase hex digits) and one complete
 record in `rdf:value` (a string of 1–131072 characters). The shape checks
 format and presence. Shuttle verifies signatures and record contents.
 Ordinary Shuttle starts may be signed or unsigned. Camayoc's
-`cy record workflow-run` can record a finished run without either field.
+`cy record workflow-run` can record a finished unpinned run
+without either field.
 
 [Transition validation](workflow-shapes/transition.shapes.ttl) targets only
 Quechua `q:TransitionEvent`, emitted for pinned runs. Each needs one record,
