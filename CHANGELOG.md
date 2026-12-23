@@ -6,6 +6,13 @@ All notable changes to shuttle. The format follows
 section here; CI refuses a version with no section (see
 [Releasing](https://scbrown.github.io/shuttle/releasing.html)).
 
+## [0.13.3](https://github.com/intigraph/shuttle/compare/v0.13.2...v0.13.3) (2026-12-23)
+
+
+### Bug Fixes
+
+* **export:** align pinned workflow runs with observed start vocabulary ([#66](https://github.com/intigraph/shuttle/issues/66)) ([df3bb54](https://github.com/intigraph/shuttle/commit/df3bb5445d47bf8611111d72b1775a3f18770584))
+
 ## [0.13.2](https://github.com/intigraph/shuttle/compare/v0.13.1...v0.13.2) (2026-12-19)
 
 
