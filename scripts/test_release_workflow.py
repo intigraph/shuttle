@@ -120,6 +120,77 @@ if command == "upload" and os.environ["CONTROL"] == "upload-failed":
                 self.assertTrue(all("--clobber" not in call for call in calls))
 
 
+class ProvenanceTests(unittest.TestCase):
+    def load(self, name):
+        return yaml.load((ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
+
+    def test_only_a_job_without_shuttle_code_can_sign(self):
+        workflow = self.load("release.yml")
+        signers = [name for name, job in workflow["jobs"].items()
+                   if "id-token" in job.get("permissions", workflow["permissions"])]
+        self.assertEqual(signers, ["attest"])
+        job = workflow["jobs"]["attest"]
+        self.assertEqual(job["needs"], "release")
+        self.assertEqual(job["permissions"], {
+            "contents": "write", "id-token": "write", "attestations": "write"})
+        self.assertEqual(len(job["steps"]), 2)
+        self.assertRegex(job["steps"][0]["uses"], r"^actions/attest@[0-9a-f]{40}$")
+        self.assertEqual(job["steps"][0]["with"], {
+            "subject-name": "${{ needs.release.outputs.wheel }}",
+            "subject-digest": "${{ needs.release.outputs.digest }}",
+        })
+        self.assertNotIn("uses", job["steps"][1])
+
+    def test_bundle_is_attached_under_the_wheel_name(self):
+        step = self.load("release.yml")["jobs"]["attest"]["steps"][1]
+        self.assertEqual(step["env"]["BUNDLE"], "${{ steps.attest.outputs.bundle-path }}")
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "bin").mkdir()
+            transport = root / "bin/gh"
+            transport.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$CALL_LOG"\ncat "$4" > "$CALL_LOG.sent"\n')
+            transport.chmod(0o700)
+            (root / "attestation.json").write_text("signed")
+            env = {"PATH": f"{root / 'bin'}:/usr/bin:/bin", "BUNDLE": str(root / "attestation.json"),
+                   "WHEEL": "shuttle-0.3.1-py3-none-any.whl", "TAG": "v0.3.1", "RUNNER_TEMP": scratch,
+                   "GITHUB_REPOSITORY": "example/shuttle", "CALL_LOG": str(root / "calls")}
+            subprocess.run(["/bin/bash", "-c", step["run"]], env=env, check=True, timeout=5)
+            self.assertEqual((root / "calls").read_text().splitlines(), [
+                "release", "upload", "v0.3.1", f"{scratch}/shuttle-0.3.1-py3-none-any.whl.sigstore.json",
+                "--repo", "example/shuttle"])
+            self.assertEqual((root / "calls.sent").read_text(), "signed")
+
+    def test_caller_grants_every_permission_the_release_jobs_need(self):
+        workflow = self.load("release.yml")
+        granted = self.load("release-pr.yml")["jobs"]["publish"]["permissions"]
+        for name, job in workflow["jobs"].items():
+            for scope, level in job.get("permissions", workflow["permissions"]).items():
+                with self.subTest(job=name, scope=scope):
+                    self.assertIn(granted.get(scope), {level, "write"})
+
+    def test_digest_is_of_the_one_wheel_in_checksums(self):
+        steps = self.load("release.yml")["jobs"]["release"]["steps"]
+        body = next(step["run"] for step in steps if step.get("id") == "checksums")
+        for wheels, succeeds in ((["shuttle-0.3.1-py3-none-any.whl"], True), ([], False),
+                                 (["shuttle-0.3.1-a.whl", "shuttle-0.3.1-b.whl"], False)):
+            with self.subTest(wheels=wheels), tempfile.TemporaryDirectory() as scratch:
+                dist = Path(scratch) / "dist"
+                dist.mkdir()
+                (dist / "shuttle-0.3.1.tar.gz").write_text("sdist")
+                for wheel in wheels:
+                    (dist / wheel).write_text(wheel)
+                output = Path(scratch) / "output"
+                output.touch()
+                result = subprocess.run(["/bin/bash", "-c", body], cwd=scratch, capture_output=True, text=True,
+                                        env={"PATH": "/usr/bin:/bin", "GITHUB_OUTPUT": str(output)}, timeout=5)
+                self.assertEqual(result.returncode == 0, succeeds, result.stderr)
+                if succeeds:
+                    values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+                    self.assertEqual(values["wheel"], wheels[0])
+                    self.assertIn(values["digest"].removeprefix("sha256:") + "  " + wheels[0],
+                                  (dist / "checksums.txt").read_text().splitlines())
+
+
 class PendantAdmissionTests(unittest.TestCase):
     def test_verification_requires_explicit_publisher_admission(self):
         workflow = yaml.load((ROOT / ".github/workflows/release.yml").read_text(), Loader=yaml.BaseLoader)
