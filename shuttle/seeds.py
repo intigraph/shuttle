@@ -78,7 +78,18 @@ def ensure_seed(run_iri: str, transition: model.Transition, visit: int) -> str:
 
 
 def show(seed_id: str) -> dict:
-    return _sd(["show", seed_id])
+    item = _sd(["show", seed_id])
+    if item["id"] != seed_id:
+        raise SeedsError(f"sd show returned a different item for {seed_id}")
+    if (item.get("partial") or item.get("error") or item.get("unreadable_deps")
+            or item.get("complete", True) is not True):
+        raise SeedsError(f"sd show returned an incomplete or refused answer for {seed_id}")
+    if item.get("status") not in (
+        "open", "hooked", "in_progress", "in_review", "awaiting_acceptance",
+        "blocked", "deferred", "closed",
+    ):
+        raise SeedsError(f"sd show returned missing or unknown status for {seed_id}")
+    return item
 
 
 def decide(seed: dict, transition: model.Transition) -> tuple[str | None, str | None]:

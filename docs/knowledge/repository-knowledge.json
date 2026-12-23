@@ -74,7 +74,7 @@
       "source": "shuttle/seeds.py",
       "subject": "http://aegis.gastown.local/ontology/code/shuttle/shuttle%2Fseeds.py",
       "summary": "Seed steps create and reconcile linked work through the configured sd executable; backend routing belongs to that client.",
-      "source_sha256": "b40c0c128697d92bcfcf326768fab2c9e545b8a291618f2362d068e2c9bbc7f6",
+      "source_sha256": "f30de55d3589dea7164406c5e5b004a1b1f22140f58f2163079b1f1cd5ce88de",
       "properties": {
         "interfaceKind": "library",
         "publicName": "Seed-step reconciliation"
@@ -121,7 +121,7 @@
       "source": "docs/seed-steps.md",
       "subject": "http://aegis.gastown.local/ontology/doc/shuttle/docs%2Fseed-steps.md",
       "summary": "Read seed-step visit, replay and outcome semantics before connecting work-item completion to workflow transitions.",
-      "source_sha256": "ab4c37c964201a01e4ff618fda985d0bf46a00de5b1640547922d04403cb790e",
+      "source_sha256": "245eb6362e0dc3c3dd47f101e16422e3349234b62adde2608cbd2924df9758b8",
       "properties": {
         "startHereOrder": 3
       }

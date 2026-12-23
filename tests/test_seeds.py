@@ -171,6 +171,24 @@ class SeedReconcileTest(unittest.TestCase):
         self.assertEqual(review.seed, {"title": "Review the change", "labels": ["review"]})
         self.assertEqual(review.on_abandon, "reject")
 
+    def test_invalid_show_never_waits_or_advances(self):
+        self.cli("reconcile", "--agent", "tester")
+        db = self.seeds()
+        [sid] = db
+        for fields in ({}, {"status": "unknown"}, {"status": "open", "partial": True},
+                       {"status": "open", "error": "refused"},
+                       {"status": "open", "complete": False},
+                       {"status": "open", "unreadable_deps": 1},
+                       {"status": "closed", "outcome": "done", "id": "other"}):
+            with self.subTest(fields=fields):
+                # Keep the keyed create response intact.
+                with mock.patch("shuttle.seeds.ensure_seed", return_value=sid):
+                    self.db.write_text(json.dumps({sid: {"id": sid, **fields}}))
+                    rc, _, err = self.cli("reconcile", "--agent", "tester")
+                self.assertEqual(rc, 2)
+                self.assertIn("sd show", err)
+                self.assertEqual(self.transitions(), [])
+
     def test_a_missing_sd_is_a_loud_error(self):
         with mock.patch.dict(os.environ, {"SHUTTLE_SD": "/nonexistent/sd"}):
             rc, _, err = self.cli("reconcile", "--agent", "tester")

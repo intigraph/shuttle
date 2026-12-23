@@ -24,3 +24,27 @@ every open run:
 seeds knows nothing about workflows beyond the link field. A missed tick costs
 one tick, not a stuck run. `SHUTTLE_SD` names the `sd` binary; where seeds
 stores its work is sd's own configuration.
+
+## Reading a split project
+
+The default single-store setup needs no changes. For a split project, select
+the project graph and endpoint in sd's configuration. With an environment-based
+sd configuration, set `SEEDS_QUIPU_READ_TOKEN_FILE` to a protected file
+containing the named reader's token. For a selected profile, configure its
+own credential. Keep the existing write authorization for keyed creates.
+A named token alone does not guarantee read-only access. Require the service
+to deny mutations by that reader and verify this on an isolated store.
+
+A refused read, incomplete answer, unexpected status or different item
+stops reconciliation with exit 2. Check the sd reader and project selection
+before retrying.
+
+To exercise the installed Seeds CLI against isolated in-memory stores behind
+a loopback HTTP fixture, run
+
+```sh
+SHUTTLE_TEST_SD="$(command -v sd)" python3 -m unittest discover -s tests -p test_sd_reader.py
+```
+
+The fixture checks explicit graph selection, reader authentication and
+write denial. It models the service policy and cannot certify a deployment.
