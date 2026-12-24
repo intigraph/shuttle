@@ -43,8 +43,10 @@ REQUEST_TIMEOUT_S = 30
 #: The statuses with which the store judges the request itself.
 _REFUSED = (400, 413, 422)
 #: Reason codes the store sends with a 4xx when it did NOT judge the request.
+#: An unknown graph is the window's fault: it would refuse every record alike.
 _NO_VERDICT = ("request_failed", "cannot_verify", "query_timeout",
-               "request_timeout", "read_not_started")
+               "request_timeout", "read_not_started", "unknown_graph",
+               "graph_not_registered")
 
 clock = time.monotonic
 _DEADLINE: ContextVar[float | None] = ContextVar("shuttle_request_deadline", default=None)
@@ -59,7 +61,7 @@ class QuipuUncertain(QuipuUnreachable):
     server error, an unreadable body. The write MAY have landed."""
 
 
-class RequestBudgetSpent(RuntimeError):
+class RequestBudgetSpent(QuipuUnreachable):
     """The caller's deadline passed, so this request was never sent."""
 
 

@@ -16,7 +16,7 @@
       "source": "shuttle/cli.py",
       "subject": "http://aegis.gastown.local/ontology/code/shuttle/shuttle%2Fcli.py",
       "summary": "The CLI executes reviewed code steps, publishes complete workflow definitions to Quipu, pins run definition digests and parameters, and preserves signed append-only history with explicit verification.",
-      "source_sha256": "4771897f93d6d37169dcad756defbf465362f6b918a3ea72a5aaf7ce74d234e1",
+      "source_sha256": "018fe7bda0f552a727e577c68f3f14b750cc2f0a6bf2f6357bb3b331ad0e7d8d",
       "properties": {
         "interfaceKind": "CLI",
         "publicName": "shuttle"
@@ -60,7 +60,7 @@
       "source": "shuttle/quipu_client.py",
       "subject": "http://aegis.gastown.local/ontology/code/shuttle/shuttle%2Fquipu_client.py",
       "summary": "The client uses Quipu HTTP graph, knot and episode APIs. Capability and write refusals are distinct from empty results; it does not serve REST itself.",
-      "source_sha256": "0045fb2eeec5c96b277d4e21a7a3bea01f2811887e784e3ce67c71ce0aa486b2",
+      "source_sha256": "52f6d6f8f3b13112bb4cd9aa487b85046f5c895502bf0492fc74e4249d6f3761",
       "properties": {
         "interfaceKind": "library",
         "publicName": "Quipu client"

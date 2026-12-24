@@ -307,6 +307,7 @@ def main(argv: list[str] | None = None) -> int:
         qc.QuipuUnreachable,
         qc.QuipuWriteRejected,
         qc.QuipuCapabilityMissing,
+        OSError,
         ValueError,
     ) as exc:
         print(f"shuttle: {exc}", file=sys.stderr)

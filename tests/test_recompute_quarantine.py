@@ -122,6 +122,11 @@ class Recompute(OutboxCase):
         self.assertFalse(key.exists())
         self.assertFalse((self.root / 'quarantine.jsonl').exists())
 
+    def test_a_failed_write_is_a_refusal_not_a_verdict(self):
+        self.small()
+        with mock.patch.object(state, '_append_durably', side_effect=OSError(28, 'no space')):
+            self.assertEqual(2, self.run_it(0, 6)[0])
+
     def test_no_log_refuses_without_creating_state(self):
         self.root.rmdir()
         self.assertEqual(2, self.run_it(0, 1)[0])

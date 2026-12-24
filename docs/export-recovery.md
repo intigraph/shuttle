@@ -14,7 +14,8 @@ is next.
 | anything else fails | the run stops, and the watermark stays in front of the record | 2 |
 
 "Anything else" is a 401 or 403, an unreachable store, a timeout, a server
-error, an answer without a receipt, a missing key or a failed local write.
+error, an answer without a receipt, a refused window setup, a missing key or a
+failed local write.
 The message names the class and the record. Nothing is sent again within that
 run. After a timeout the write may have landed; the next run starts at the
 same record, and identical writes are idempotent in Quipu. Treat 401 and 403

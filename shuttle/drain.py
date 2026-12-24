@@ -31,6 +31,8 @@ pays one redundant knot per workflow per run and changes nothing.
 
 from __future__ import annotations
 
+import contextlib
+
 from . import definition_record as dr
 from . import definitions as registry
 from . import export as ex
@@ -178,6 +180,17 @@ def recorded(entries: list[dict], recs: list[dict], start: int, end: int) -> dic
     return out
 
 
+@contextlib.contextmanager
+def _not_about_the_record(what: str):
+    """A refused registry read or window setup would refuse every record alike."""
+    try:
+        yield
+    except qc.QuipuAccessRefused:
+        raise
+    except qc.QuipuWriteRejected as exc:
+        raise qc.QuipuUncertain(f"{what} refused: {exc}") from exc
+
+
 class _Sender:
     """Posts records, declaring each window and workflow once per run."""
 
@@ -188,18 +201,14 @@ class _Sender:
 
     def send(self, rec: dict, seq: int) -> None:
         raw = None
-        try:
+        with _not_about_the_record("definition registry"):
             if "definition_digest" in rec:
                 raw = pinned_runs.checked(rec)
             body = ex._knot_for(rec, seq)
-        except qc.QuipuAccessRefused:
-            raise
-        except qc.QuipuWriteRejected as exc:
-            # A refused READ of the registry says nothing about this record.
-            raise qc.QuipuUncertain(f"definition registry: {exc}") from exc
         month = body.pop("_month")
         if month not in self.months:
-            windows.ensure_window(month, rec["at"])
+            with _not_about_the_record("window setup"):
+                windows.ensure_window(month, rec["at"])
             self.months.add(month)
         if rec.get("type") == "define":
             # This record already carries the definition turtle.
@@ -222,13 +231,13 @@ class _Sender:
 
 
 def _stop_class(exc: Exception) -> str:
-    for kind, name in ((qc.QuipuAccessRefused, "access-refused"),
+    for kind, name in ((qc.RequestBudgetSpent, "time-budget-spent"),
+                       (qc.QuipuAccessRefused, "access-refused"),
                        (qc.QuipuUncertain, "uncertain-response"),
                        (dr.DefinitionUnknown, "uncertain-response"),
                        (qc.QuipuUnreachable, "store-unreachable"),
                        (qc.QuipuCapabilityMissing, "capability-missing"),
-                       (signing.SigningError, "signing-key-unavailable"),
-                       (qc.RequestBudgetSpent, "time-budget-spent")):
+                       (signing.SigningError, "signing-key-unavailable")):
         if isinstance(exc, kind):
             return name
     return "local-failure"

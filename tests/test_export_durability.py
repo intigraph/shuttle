@@ -90,6 +90,7 @@ class Outage(DrainCase):
                  ((400, {'error': 'x', 'reason_code': 'invalid_value'}), 1, 4),
                  ((400, {'error': 'x', 'reason_code': 'request_failed'}), 2, 2),
                  ((400, {'error': 'x', 'reason_code': 'cannot_verify'}), 2, 2),
+                 ((400, {'error': 'x', 'reason_code': 'unknown_graph'}), 2, 2),
                  ((400, {}), 2, 2),
                  ((409, {'error': 'x'}), 2, 2),
                  ((200, {'tx_id': 1}), 2, 2))
@@ -115,6 +116,13 @@ class Outage(DrainCase):
                 self.assertEqual(2, self.drain()[0])
                 self.assertFalse([b for p, b in self.store.posts
                                   if p == '/datasets' and b['action'] != 'show'])
+
+    def test_a_refused_window_setup_stops_instead_of_skipping_the_month(self):
+        self.write_log([DEFINITION, self.start('r')])
+        self.store.script = lambda path, body: (
+            (400, {'error': 'x'}) if path == '/graph/create' else None)
+        self.assertEqual(2, self.drain()[0])
+        self.assertEqual((0, []), (state.watermark(self.root), self.seqs()))
 
     def test_a_store_that_is_gone_or_refuses_the_probe_stops_the_run(self):
         self.write_log([DEFINITION])
@@ -314,6 +322,19 @@ class Bounds(DrainCase):
             self.drain()
         self.assertEqual(13, state.watermark(self.root))
         self.assertEqual(names, self.store.runs())
+
+    def test_a_run_that_cannot_finish_one_record_in_its_time_says_so(self):
+        self.write_log([DEFINITION])
+        now = [0.0]
+
+        def slow(path, body):
+            now[0] += 100
+        self.store.script = slow
+        with mock.patch.object(qc, 'clock', lambda: now[0]):
+            for extra in ((), ('--strict',)):
+                now[0] = 0.0
+                self.assertEqual(2, self.drain('--max-seconds', '150', *extra)[0])
+        self.assertEqual(0, state.watermark(self.root))
 
     def test_a_request_that_drips_for_ever_is_cut_off_and_stops_the_run(self):
         self.write_log([DEFINITION, self.start('slow'), self.start('later')])
