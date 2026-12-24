@@ -21,6 +21,10 @@ class DefinitionRefused(model.WorkflowError):
     """An absent, ambiguous or changed definition cannot advance a run."""
 
 
+class DefinitionUnknown(DefinitionRefused):
+    """The registry's answer was incomplete: evidence of nothing, about no record."""
+
+
 def _pairs(pairs):
     result = {}
     for key, value in pairs:

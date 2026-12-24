@@ -213,7 +213,7 @@ class CliFlowTests(EnvIsolatedCase):
 
         def refuse_r1(path, body):
             if path == "/knot" and "run:r1" in body.get("turtle", ""):
-                raise RuntimeError("/knot REFUSED by validation: 1 violation(s)")
+                raise qc.QuipuWriteRejected("/knot REFUSED by validation: 1 violation(s)")
             return real_post(path, body)
 
         with mock.patch.object(qc, "probe_graph_kinds", return_value=[]), \
@@ -303,7 +303,8 @@ class CliFlowTests(EnvIsolatedCase):
         self.run_cli("start", "triage", "fresh", "--agent", "agent-a",
                      "--at", "2026-08-02T00:00:00Z")
         with mock.patch.object(qc, "probe_graph_kinds", return_value=[]):
-            summary = export.export(root)
+            # Records 0 and 1 predate signed starts in this log; the rest do not.
+            summary = export.export(root, legacy_before=2)
 
         self.assertEqual(4, state.watermark(root), "the drain reaches the log head")
         self.assertEqual(1, summary["legacy_unsigned"])

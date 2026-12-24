@@ -42,7 +42,7 @@ def _read(iri: str) -> dict | None:
                       f'<{RDF_VALUE}> ?record }} LIMIT 2', graph=graph())
     if (not isinstance(result, dict) or result.get('error') or result.get('truncated') is not False
             or not isinstance(result.get('rows'), list)):
-        raise dr.DefinitionRefused('definition query completeness UNKNOWN')
+        raise dr.DefinitionUnknown('definition query completeness UNKNOWN')
     rows = result['rows']
     if not rows:
         return None
@@ -63,10 +63,12 @@ def check_performers(raw: dict) -> None:
     for performer in sorted(p for p in performers if p is not None):
         result = qc.query(f'SELECT ?known WHERE {{ <{performer}> a <{AGENT_TYPE}> . '
                           'BIND("AgentType" AS ?known) } LIMIT 2')
+        unproven = f'performer {performer!r} is not a proven AgentType in ROOT'
         if (not isinstance(result, dict) or result.get('error')
-                or result.get('truncated') is not False
-                or result.get('rows') != [{'known': 'AgentType'}]):
-            raise dr.DefinitionRefused(f'performer {performer!r} is not a proven AgentType in ROOT')
+                or result.get('truncated') is not False):
+            raise dr.DefinitionUnknown(unproven)
+        if result.get('rows') != [{'known': 'AgentType'}]:
+            raise dr.DefinitionRefused(unproven)
 
 
 def resolve(name: str, version: str, expected: str | None = None) -> dict:

@@ -28,8 +28,7 @@ from __future__ import annotations
 import os
 import json
 
-from . import quipu_client as qc
-from . import signing, state, windows, vocabulary, definitions as registry, pinned_runs
+from . import signing, windows, vocabulary, definitions as registry, pinned_runs
 
 
 class ExportError(RuntimeError):
@@ -167,180 +166,62 @@ def _knot_for(rec: dict, seq: int) -> dict:
 
 
 LEGACY_UNSIGNED_START = "legacy-unsigned-start"
+SIGNATURE_UNVERIFIED = "signature-unverified"
+EXPORT_FAILED = "export-failed"
 
 
 class UnsignedLegacyStart(ExportError):
-    """A start written before shuttle signed starts: it carries no signature."""
+    """An unsigned start below the declared legacy cutoff."""
 
 
-def quarantine_reason(exc: Exception, verified: bool) -> str:
-    if isinstance(exc, UnsignedLegacyStart):
-        return LEGACY_UNSIGNED_START
-    return "export-failed" if verified else "signature-unverified"
+def verify_own_signature(rec: dict, seq: int, legacy_before: int | None = None,
+                         public_key=signing.public_key_hex) -> None:
+    """Refuse a record that does not verify under its agent's current local key.
 
+    An unsigned start is legacy only below `legacy_before`, the log sequence
+    from which every start must be signed. That is a fact about one log, so an
+    operator declares it. Without it, or at or past it, an unsigned start is
+    simply unverified: a stripped signature looks exactly the same.
 
-def verify_own_signature(rec: dict) -> None:
-    """Fail fast on key drift BEFORE export: the record's signature must
-    verify under the agent's current local key."""
-    if rec.get("type") == "start":
-        if not rec.get("signature"):
+    `SigningError` means the KEY is unavailable, a host fault. A record whose
+    own content cannot be checked is an `ExportError`.
+    """
+    kind, run = rec["type"], rec.get("run")
+    if kind == "start" and not rec.get("signature"):
+        if legacy_before is not None and seq < legacy_before:
             raise UnsignedLegacyStart(
-                f"run '{rec.get('run')}' start at {rec.get('at')} has no signature "
-                "(written before shuttle signed starts); quarantined, never "
+                f"run '{run}' start at {rec.get('at')} has no signature and lies "
+                f"below the legacy cutoff {legacy_before}; quarantined, never "
                 "exported as signed")
-        if not signing.verify_start(signing.public_key_hex(rec["agent"]), rec, run_iri(rec["run"])):
+        raise ExportError(
+            f"run '{run}' start at {rec.get('at')} has no signature and "
+            + ("no legacy cutoff is declared" if legacy_before is None else
+               f"lies at or past the legacy cutoff {legacy_before}")
+            + "; refusing export")
+    agent = rec["agent"]
+    if not isinstance(agent, str) or not agent or "/" in agent or agent.startswith("."):
+        raise ExportError(f"agent name {agent!r} cannot name a key; refusing export")
+    key = public_key(agent)
+    if kind == "start":
+        if not signing.verify_start(key, rec, run_iri(run)):
             raise ExportError("run start signature missing or invalid; refusing export")
         return
-    ok = signing.verify_transition(
-        signing.public_key_hex(rec["agent"]),
-        rec["signature"],
-        run_iri(rec["run"]),
-        rec["step"],
-        rec["from"],
-        rec["to"],
-        rec["at"],
-        rec["agent"],
-    )
+    try:
+        ok = signing.verify_transition(
+            key, rec["signature"], run_iri(run), rec["step"], rec["from"],
+            rec["to"], rec["at"], agent)
+    except signing.SigningError as exc:
+        raise ExportError(f"transition of run '{run}' cannot be checked: {exc}") from exc
     if not ok:
         raise ExportError(
-            f"transition of run '{rec['run']}' at {rec['at']} does not verify "
-            f"under agent '{rec['agent']}''s current local key — the key "
+            f"transition of run '{run}' at {rec['at']} does not verify "
+            f"under agent '{agent}''s current local key — the key "
             "changed since signing, or the log was edited. Refusing to export "
             "an unverifiable transition."
         )
 
 
-def export(root=None, strict: bool = False) -> dict:
-    """Drain the log past the watermark into quipu. Returns a summary.
-
-    Per record: ensure the window (idempotent), ensure the window DECLARES
-    the workflow the record references, post the episode, advance the
-    watermark by exactly one.
-
-    EACH WINDOW MUST DECLARE THE WORKFLOWS IT REFERENCES.
-    ----------------------------------------------------
-    A `define` record exports into the window of the month it was RECORDED.
-    Runs export into the window of the month they RAN. Those are the same
-    month exactly once — the month a workflow is introduced. Every month
-    afterwards, a run asserts `core:runOf` against a workflow that the new
-    window has never heard of, SHACL's class constraint refuses it, and one
-    refusal stops the whole drain.
-
-    That is not hypothetical: every shuttle definition was recorded in
-    2026-08, so at 00:00 on 2026-09-01 every lane stopped exporting at once,
-    and the shared record of 78 apply-lane runs a month went empty while the
-    local log kept accepting advances (aegis-pll3fx). Declaring the three
-    named workflows into the September graph by hand would have fixed it
-    until 2026-10-01.
-
-    So the definition is re-asserted into each window that references it.
-    Quipu is idempotent on identical asserts, so a window that already has it
-    pays one redundant knot per workflow per drain and changes nothing.
-
-    ONE BAD RECORD MUST NOT COST THE WINDOW.
-    ----------------------------------------
-    The watermark is linear, so a record that cannot be posted used to stop
-    the drain with every LATER record — including every healthy one — stuck
-    behind it. By default a failed record is now quarantined and reported,
-    and the drain continues; `strict=True` restores stop-on-first-failure.
-    The quarantine is returned in the summary and written to the state
-    directory, because a skip nobody is told about is silent loss.
-    """
-    recs = state.records(root)
-    start = state.watermark(root)
-    definitions = _definitions_by_name(recs)
-    exported = 0
-    months: set[str] = set()
-    declared: set[tuple[str, str]] = set()
-    quarantined: list[dict] = []
-
-    for seq in range(start, len(recs)):
-        rec = recs[seq]
-
-        verified = rec.get("type") not in ("start", "transition")
-        try:
-            # INSIDE the quarantine. A start recorded before shuttle signed
-            # starts has no signature at all; stopping on it stalled every
-            # later record behind ~1800 legacy starts. An unverifiable record
-            # is quarantined, counted and reported (stderr, exit 1, the
-            # quarantine file), never exported as signed; strict still stops.
-            if rec.get("type") in ("start", "transition"):
-                verify_own_signature(rec)
-                if 'definition_digest' in rec:
-                    pinned_runs.checked(rec)
-                verified = True
-            body = _knot_for(rec, seq)
-            month = body.pop("_month")
-            if month not in months:
-                windows.ensure_window(month, rec["at"])
-                months.add(month)
-
-            name = _workflow_of(rec)
-            if 'definition_digest' in rec:
-                raw = pinned_runs.checked(rec)
-                key = (month, rec['definition_digest'])
-                if key not in declared:
-                    qc.post('/knot', {'turtle': registry.turtle(raw),
-                                     'graph': windows.window_iri(month),
-                                     'timestamp': rec['at'], 'actor': rec['agent']})
-                    declared.add(key)
-                # Its digest-addressed definition has been declared above;
-                # never fall back to a same-name local definition.
-                name = None
-            if rec.get("type") == "define":
-                # This record already carries the definition turtle; posting it
-                # again below would duplicate the knot.
-                declared.add((month, name))
-            elif name and (month, name) not in declared:
-                definition = definitions.get(name)
-                if definition is None:
-                    raise ExportError(
-                        f"record {seq} references workflow {name!r}, which has "
-                        "no definition anywhere in the log, so no window can "
-                        "declare it. Record one with `shuttle define`."
-                    )
-                qc.post(
-                    "/knot",
-                    {
-                        "turtle": definition_turtle(definition),
-                        "graph": windows.window_iri(month),
-                        "timestamp": rec["at"],
-                        "actor": rec.get("agent", "shuttle"),
-                    },
-                )
-                declared.add((month, name))
-
-            qc.post("/knot", body)
-        except signing.SigningError:
-            # The key itself is unavailable: a host fault, not a bad record.
-            # Quarantining would step the watermark over the whole log.
-            raise
-        except Exception as exc:  # noqa: BLE001 - reported, not swallowed
-            if strict:
-                raise
-            quarantined.append(
-                {
-                    "seq": seq,
-                    "type": rec.get("type"),
-                    "run": rec.get("run") or rec.get("name"),
-                    "at": rec.get("at"),
-                    "reason": quarantine_reason(exc, verified),
-                    "error": str(exc),
-                }
-            )
-            state.advance_watermark(seq + 1, root)
-            continue
-
-        state.advance_watermark(seq + 1, root)
-        exported += 1
-
-    if quarantined:
-        state.record_quarantine(quarantined, root)
-    return {
-        "exported": exported,
-        "total": len(recs),
-        "windows": sorted(months),
-        "quarantined": quarantined,
-        "legacy_unsigned": sum(
-            1 for q in quarantined if q["reason"] == LEGACY_UNSIGNED_START),
-    }
+def export(root=None, strict: bool = False, **bounds) -> dict:
+    """Drain the log past the watermark into quipu. See `drain.drain`."""
+    from . import drain
+    return drain.drain(root, strict, **bounds)

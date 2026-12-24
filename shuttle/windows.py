@@ -95,6 +95,8 @@ def _open_members() -> list[str]:
 def _open_dataset_update(iri: str, add: bool, timestamp: str) -> None:
     try:
         members = _open_members()
+    except qc.QuipuAccessRefused:
+        raise  # not an absent dataset: writing it back would drop its members
     except qc.QuipuWriteRejected:
         # `show` on an absent dataset is an error on some builds; an absent
         # dataset simply has no members yet.

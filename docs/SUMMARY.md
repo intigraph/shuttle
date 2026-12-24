@@ -4,6 +4,7 @@
 
 - [Installation reference](installation-reference.md)
 - [Install and operate](operating.md)
+- [Export runs and quarantine recovery](export-recovery.md)
 - [Agent primer](agent-primer.md)
 - [Seed steps](seed-steps.md)
 - [Code steps](code-steps.md)

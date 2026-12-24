@@ -33,7 +33,8 @@ Signatures prove possession of a key, rather than attribution to an agent.
 | `shuttle start NAME RUN --agent AGENT` | Start a defined workflow run |
 | `shuttle --require-existing-keys advance RUN --step STEP --agent AGENT` | Sign a legal transition using an existing key |
 | `shuttle status [RUN]` | Fold the local run log |
-| `shuttle export` | Write the outbox to Quipu windows; report quarantine |
+| `shuttle export` | Write the outbox to Quipu windows, one bounded run; report quarantine |
+| `shuttle recompute-quarantine --start N --end M` | Offline: restore missing quarantine entries for `[N, M)` |
 | `shuttle verify RUN` | Verify exported transitions using registered public keys |
 | `shuttle reconcile [RUN] --agent AGENT` | Create seed steps and advance closed ones |
 | `shuttle version` | Show the installed version |
