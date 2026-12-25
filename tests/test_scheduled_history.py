@@ -7,12 +7,14 @@ from unittest import mock
 from shuttle import export, signing, windows
 from shuttle.scheduled_history import ScheduledHistory
 from tests import test_scheduled as fixtures
+from tests.history_graph import keep_every_fact, served
 
 
 class HistoryTests(unittest.TestCase):
     def setUp(self):
         self.fixture = fixtures.ScheduledPortTests()
         self.fixture.query = self.query
+        keep_every_fact(self.fixture)
         self.fixture.setUp()
         self.addCleanup(self.fixture.doCleanups)
         self.truncated = False
@@ -42,7 +44,7 @@ class HistoryTests(unittest.TestCase):
             events = {row['ev'] for row in f.facts.values()
                       if export.vocabulary.normalize_fact(row)['p'] == export.vocabulary.term('inRun')
                       and row['value'] in requested}
-            rows = [dict(row) for row in f.facts.values() if row['ev'] in events]
+            rows = served([dict(row) for row in f.facts.values() if row['ev'] in events], text)
             rows += self.extra
         return {'rows': rows, 'count': len(rows), 'truncated': self.truncated}
 
@@ -76,8 +78,8 @@ class HistoryTests(unittest.TestCase):
                                           ('skipped-by-hold', 'HELD', 2),
                                           ('succeeded', 'LATE', 21)]:
             with self.subTest(outcome=outcome, offset=offset):
-                if len(self.fixture.facts) > 18:
-                    self.fixture.facts = dict(list(self.fixture.facts.items())[:18])
+                if len(self.fixture.facts) > 20:
+                    self.fixture.facts = dict(list(self.fixture.facts.items())[:20])
                 # Each local outbox belongs to one run, never erase it to rerun.
                 self.fixture.port.root = self.fixture.base/('runs-'+expected)
                 self.due(outcome, end_offset=offset)

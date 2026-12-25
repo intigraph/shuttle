@@ -49,6 +49,7 @@ class ScheduledHistory:
         if not 0 <= max_lateness_s <= min(deadline_s, 86400) or not callable(eligible):
             raise ScheduledRefused('current eligibility and bounded lateness required')
         self.binding = dict(binding)
+        self.definition = binding['workflow'][len(prefix):]
         self.public_key = public_key
         self.registration, self.identity_graph = _iri(registration), _iri(identity_graph)
         self.anchor, self.interval = anchor_s, interval_s
@@ -74,18 +75,25 @@ class ScheduledHistory:
     def _month(self, slot):
         return datetime.fromtimestamp(slot, timezone.utc).strftime('%Y-%m')
 
-    def _event(self, rows, run, seq, step, old, new):
+    def _event(self, rows, run, seq, step, old, new, window):
         event = export.event_iri(run, seq)
         rows = [vocabulary.normalize_fact(row) for row in rows]
         values = {row['p']: row['value'] for row in rows}
         at, signature = values.get(export.PROV+'endedAtTime'), values.get(vocabulary.term('signature'))
+        # Rebuilt from pinned scope and the facts checked below, never read from
+        # the remote copy: the exporter writes these exact bytes as rdf:value.
+        record = json.dumps({'type': 'transition', 'run': run, 'definition': self.definition,
+                             'window': window, 'step': step, 'from': old, 'to': new, 'at': at,
+                             'agent': self.binding['agent'], 'signature': signature},
+                            sort_keys=True, ensure_ascii=True)
         expected = [(_RDF+'type', vocabulary.term('TransitionEvent'), True),
                     (vocabulary.term('inRun'), export.run_iri(run), True),
                     (vocabulary.term('atStep'), self.binding['workflow']+'/step/'+step, True),
                     (vocabulary.term('fromState'), old, False), (vocabulary.term('toState'), new, False),
                     (export.PROV+'endedAtTime', at, False),
                     (vocabulary.term('performedBy'), self.namespace+'agent:'+self.binding['agent'], True),
-                    (vocabulary.term('signature'), signature, False), (vocabulary.term('sourceKind'), 'observed', False)]
+                    (vocabulary.term('signature'), signature, False), (vocabulary.term('sourceKind'), 'observed', False),
+                    (_RDF+'value', record, False)]
         actual = set()
         for row in rows:
             if (set(row) - {'ev', 'p', 'value', 'iri', 'datatype'} or
@@ -96,7 +104,7 @@ class ScheduledHistory:
                         None if row['iri'] else row.get('datatype')))
         wanted = {(event, p, value, iri, None if iri else _XSD+'string')
                   for p, value, iri in expected}
-        if len(rows) != 9 or actual != wanted:
+        if len(rows) != len(expected) or actual != wanted:
             raise ScheduledRefused('exact transition facts unavailable')
         if not signing.verify_transition(self.public_key, signature, export.run_iri(run),
                                          step, old, new, at, self.binding['agent']):
@@ -107,12 +115,14 @@ class ScheduledHistory:
         if not rows:
             return 'MISSED'
         rows = [vocabulary.normalize_fact(row) for row in rows]
-        run = self._run(slot)
+        # A run's records name the month of its start, which measure() confines to
+        # the slot's month, even when completion falls in the next one.
+        run, window = self._run(slot), self._month(slot)
         start = [r for r in rows if r.get('ev') == export.event_iri(run, 2)]
         end = [r for r in rows if r.get('ev') == export.event_iri(run, 3)]
         if len(rows) != len(start) + len(end):
             raise ScheduledRefused('unexpected event in exact run history')
-        started = self._event(start, run, 2, 'started', 'queued', 'running')
+        started = self._event(start, run, 2, 'started', 'queued', 'running', window)
         if not slot <= started <= min(now, slot+self.lateness):
             raise ScheduledRefused('signed start outside admitted slot')
         if not end:
@@ -121,7 +131,7 @@ class ScheduledHistory:
                          if r.get('p') == vocabulary.term('toState')), None)
         if terminal not in ('succeeded', 'failed', 'skipped-by-hold'):
             raise ScheduledRefused('unknown signed terminal')
-        ended = self._event(end, run, 3, terminal, 'running', terminal)
+        ended = self._event(end, run, 3, terminal, 'running', terminal, window)
         if not started <= ended <= now:
             raise ScheduledRefused('signed terminal chronology invalid')
         if ended > slot+self.deadline:
