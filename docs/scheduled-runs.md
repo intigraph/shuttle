@@ -33,9 +33,12 @@ Contradictory process results refuse; the numeric exit code is unsigned local
 receipt metadata under the current Shuttle signature format.
 
 Publication rechecks registration and eligibility, uses the existing windowed
-export path, and then requires all eighteen exact typed triples for the two
-signed transition events in the correct window. Missing or extra events,
-altered values or datatype loss refuse acceptance. Local signatures are
+export path, and then requires all twenty exact typed triples for the two
+signed transition events in the correct window: nine named facts and the
+complete exported record (`rdf:value`) for each event. Missing or extra facts
+or events, altered values or datatype loss refuse acceptance. The export
+watermark can already have advanced when read-back refuses; publishing again
+sends nothing twice and repeats the full read-back. Local signatures are
 verified against the admitted registered key before export. Re-publication
 can drain the same outbox; it never signs a second run or executes work.
 
@@ -96,7 +99,8 @@ transport is explicitly a test double and no child process runs. The source
 base6637866 has no scheduled port; its existing strict-signing positive control
 already verifies synthetic signatures. Implementation91423b0 adds the displayed signed
 lifecycle, exact eighteen-triple read-back, publication-only replay, and a
-negative control that refuses an altered remote-fixture triple.
+negative control that refuses an altered remote-fixture triple. The recording
+predates the exported record in read-back; the script now shows twenty triples.
 
 From a full source clone with cryptography installed, run
 `python scripts/demo-scheduled-port.py`. The small recording is retained with

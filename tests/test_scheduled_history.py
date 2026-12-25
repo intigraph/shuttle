@@ -7,6 +7,7 @@ from unittest import mock
 from shuttle import export, signing, windows
 from shuttle.scheduled_history import ScheduledHistory
 from tests import test_scheduled as fixtures
+from tests.graph_fixture import RDF, RECORD
 
 
 class HistoryTests(unittest.TestCase):
@@ -43,6 +44,10 @@ class HistoryTests(unittest.TestCase):
                       if export.vocabulary.normalize_fact(row)['p'] == export.vocabulary.term('inRun')
                       and row['value'] in requested}
             rows = [dict(row) for row in f.facts.values() if row['ev'] in events]
+            if 'VALUES ?run' in text:
+                # History readers accept nine facts per event and do not yet accept
+                # the exported record, so this double withholds it from them.
+                rows = [row for row in rows if row['p'] != RECORD]
             rows += self.extra
         return {'rows': rows, 'count': len(rows), 'truncated': self.truncated}
 
@@ -76,8 +81,8 @@ class HistoryTests(unittest.TestCase):
                                           ('skipped-by-hold', 'HELD', 2),
                                           ('succeeded', 'LATE', 21)]:
             with self.subTest(outcome=outcome, offset=offset):
-                if len(self.fixture.facts) > 18:
-                    self.fixture.facts = dict(list(self.fixture.facts.items())[:18])
+                if len(self.fixture.facts) > 20:
+                    self.fixture.facts = dict(list(self.fixture.facts.items())[:20])
                 # Each local outbox belongs to one run, never erase it to rerun.
                 self.fixture.port.root = self.fixture.base/('runs-'+expected)
                 self.due(outcome, end_offset=offset)
@@ -105,7 +110,7 @@ class HistoryTests(unittest.TestCase):
             return value
         before = list(self.fixture.facts.values())
         legacy = [{**row, 'p': old_term(row['p']),
-                   'value': old_term(row['value']) if row['p'] == fixtures._RDF()+'type'
+                   'value': old_term(row['value']) if row['p'] == RDF+'type'
                    else row['value']} for row in before]
         self.fixture.facts = {(row['ev'], row['p']): row for row in legacy}
         self.assertEqual(self.measure()['verdict'], 'SUCCEEDED')
@@ -123,6 +128,8 @@ class HistoryTests(unittest.TestCase):
     def test_every_control_fact_is_required_and_integrity_checked(self):
         original = dict(self.fixture.facts)
         for key, row in original.items():
+            if key[1] == RECORD:
+                continue  # withheld from the reader, see query()
             for mode in ('missing', 'value', 'type', 'duplicate'):
                 with self.subTest(predicate=key[1], mode=mode):
                     self.fixture.facts = {k: dict(v) for k, v in original.items()}

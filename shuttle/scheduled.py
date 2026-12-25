@@ -20,6 +20,8 @@ from typing import Callable
 from . import export, quipu_client as qc, signing, state, windows, vocabulary
 
 _FIELDS = {'job', 'revision', 'host', 'manifest_sha256', 'agent', 'workflow'}
+_TRANSITION_FIELDS = {'type', 'run', 'definition', 'window', 'step', 'from', 'to',
+                      'at', 'agent', 'signature'}
 _IRI = re.compile(r'^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^`\\]+$')
 _XSD = 'http://www.w3.org/2001/XMLSchema#'
 _RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'
@@ -203,7 +205,10 @@ class ScheduledRunPort:
         if not signing.verify_start(self.public_key, start, export.run_iri(run)):
             raise ScheduledRefused('run start signature does not verify')
         for rec in recs[2:]:
-            if (rec.get('run') != run or rec.get('agent') != self.binding['agent'] or
+            # The whole record is exported, so a field nobody wrote here must not
+            # become its own expected value at read-back.
+            if (set(rec) != _TRANSITION_FIELDS or rec['type'] != 'transition' or
+                    rec.get('run') != run or rec.get('agent') != self.binding['agent'] or
                     rec.get('definition') != self.definition or
                     rec.get('window') != windows.month_of(start['at']) or
                     not signing.verify_transition(self.public_key, rec['signature'],
@@ -261,7 +266,8 @@ class ScheduledRunPort:
                      (export.PROV+'endedAtTime', rec['at'], False),
                      (vocabulary.term('performedBy'), self.namespace+'agent:'+rec['agent'], True),
                      (vocabulary.term('signature'), rec['signature'], False),
-                     (vocabulary.term('sourceKind'), 'observed', False)]
+                     (vocabulary.term('sourceKind'), 'observed', False),
+                     (_RDF+'value', export.record_literal(rec), False)]
             expected.update((ev, p, value, iri, None if iri else _XSD+'string')
                             for p, value, iri in facts)
         observed = set()

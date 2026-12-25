@@ -59,10 +59,15 @@ def _prefixes() -> str:
     return vocabulary.prefixes() + f"@prefix prov: <{PROV}> .\n"
 
 
+def record_literal(rec: dict) -> str:
+    """The exact `rdf:value` a record exports; a strict read-back expects the same."""
+    return json.dumps(rec, sort_keys=True, ensure_ascii=True)
+
+
 def record_turtle(subject: str, rec: dict) -> str:
     """Lossless JSON literal: complete definition or event evidence, no new ontology."""
-    payload = json.dumps(rec, sort_keys=True, ensure_ascii=True)
-    return f'<{subject}> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> {json.dumps(payload)} .'
+    return (f'<{subject}> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> '
+            f'{json.dumps(record_literal(rec))} .')
 
 
 def definition_turtle(rec: dict) -> str:

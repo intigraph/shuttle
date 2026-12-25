@@ -4,13 +4,13 @@ from dataclasses import asdict, dataclass
 import json
 import os
 from pathlib import Path
-import re
 import tempfile
 import unittest
 from unittest import mock
 
 from shuttle import export, quipu_client as qc, signing, state, windows
 from shuttle.scheduled import ScheduledRefused, ScheduledRunPort
+from tests.graph_fixture import RDF, RECORD, parse
 
 
 @dataclass(frozen=True)
@@ -47,6 +47,7 @@ class ScheduledPortTests(unittest.TestCase):
         self.registration = {'verifier': self.scope.agent, 'pk': self.pk,
                              'workflow': self.scope.workflow, 'scopeIRI': True}
         self.corrupt = False
+        self.edit = lambda rows: rows
         self.truncate = False
         self.eligible = True
         self.queries = []
@@ -65,19 +66,17 @@ class ScheduledPortTests(unittest.TestCase):
         self.posts.append((path, body))
         if path == '/datasets' and body.get('action') == 'show':
             return {'members': []}
-        if path == '/knot' and 'TransitionEvent' in body['turtle']:
-            text = body['turtle']
-            ev = re.search(r'<([^>]+)> a qp:TransitionEvent', text).group(1)
-            prefixes = dict(re.findall(r'@prefix (\w+): <([^>]+)>', text))
-            facts = [(export.vocabulary.term('TransitionEvent'), 'type', True, _RDF())]
-            for predicate, value in re.findall(r'    ((?:core|prov):\w+) (<[^>]+>|"[^"]*") [;.]', text):
-                prefix, name = predicate.split(':')
-                facts.append((value[1:-1], name, value.startswith('<'),
-                              prefixes[prefix]))
-            for value, predicate, iri, prefix in facts:
-                self.facts[(ev, prefix+predicate)] = {
-                    'ev': ev, 'p': prefix+predicate, 'value': value, 'iri': iri,
-                    **({} if iri else {'datatype': 'http://www.w3.org/2001/XMLSchema#string'})}
+        if path == '/knot':
+            triples = sorted(parse(body['turtle']))
+            events = {s for s, p, _, _ in triples if p == export.vocabulary.term('inRun')}
+            for ev, p, value, iri in triples:
+                if ev not in events:
+                    continue
+                self.assertEqual(windows.window_iri('2026-10'), body['graph'])
+                row = {'ev': ev, 'p': p, 'value': value, 'iri': iri,
+                       **({} if iri else {'datatype': 'http://www.w3.org/2001/XMLSchema#string'})}
+                # An identical write is idempotent; a second value must not hide the first.
+                self.assertEqual(row, self.facts.setdefault((ev, p), row))
         return {'ok': True}
 
     def query(self, query, graph):
@@ -87,7 +86,9 @@ class ScheduledPortTests(unittest.TestCase):
             rows = [dict(self.registration)]
         else:
             self.assertEqual(windows.window_iri('2026-10'), graph)
-            rows = list(self.facts.values())
+            # Every fact of every event in the run, never a chosen set of predicates.
+            self.assertRegex(query, r'\?event \?predicate \?raw \} LIMIT 64$')
+            rows = self.edit([dict(row) for row in self.facts.values()])
             if self.corrupt and rows:
                 rows[-1] = {**rows[-1], 'value': 'tampered'}
         return {'rows': rows, 'count': len(rows), 'truncated': self.truncate}
@@ -113,7 +114,7 @@ class ScheduledPortTests(unittest.TestCase):
             'started', 'queued', 'running', started['at'], self.scope.agent))
         outcome = self.finish()
         self.port.publish(self.run, self.scope, outcome)
-        self.assertEqual(18, len(self.facts))
+        self.assertEqual(20, len(self.facts))
         before = len([x for x in self.posts if x[0] == '/knot'])
         self.port.publish(self.run, self.scope, outcome)
         self.assertEqual(before, len([x for x in self.posts if x[0] == '/knot']))
@@ -154,7 +155,7 @@ class ScheduledPortTests(unittest.TestCase):
                     mock.patch('sys.stdin', io.StringIO(json.dumps(packet))), redirect_stdout(out):
                 self.assertEqual(0, cli.main(['scheduled', action, '--config', str(path)]))
             self.assertEqual({'action': action, 'result': 'verified'}, json.loads(out.getvalue()))
-        self.assertEqual(18, len(self.facts))
+        self.assertEqual(20, len(self.facts))
 
     def test_calendar_cli_preserves_real_signing_and_publication(self):
         from datetime import datetime, timezone
@@ -246,6 +247,125 @@ class ScheduledPortTests(unittest.TestCase):
         self.registration['pk'] = self.pk
         self.port.publish(self.run, self.scope, outcome)
 
+    def outbox(self):
+        return next((self.base/'runs').iterdir())
+
+    def knots(self):
+        return sum(path == '/knot' for path, _ in self.posts)
+
+    def refused(self, outcome):
+        with self.assertRaisesRegex(ScheduledRefused, 'exact signed transition read-back'):
+            self.port.publish(self.run, self.scope, outcome)
+
+    def test_exported_record_is_bound_to_the_outbox_line_of_its_own_event(self):
+        self.start()
+        self.port.publish(self.run, self.scope, self.finish())
+        lines = (self.outbox()/'runs.jsonl').read_text().splitlines()
+        self.assertEqual(4, len(lines))
+        for seq in (2, 3):
+            row = self.facts[(export.event_iri(self.run, seq), RECORD)]
+            self.assertEqual((lines[seq], False), (row['value'], row['iri']))
+
+    def test_every_missing_changed_or_unexpected_fact_refuses_then_retry_recovers(self):
+        self.start()
+        outcome = self.finish()
+        self.port.publish(self.run, self.scope, outcome)
+        sent, records = self.knots(), state.records(self.outbox())
+        first, last = (export.event_iri(self.run, seq) for seq in (2, 3))
+        string = self.facts[(first, RECORD)]['datatype']
+
+        def swap(rows):
+            values = {row['ev']: row['value'] for row in rows if row['p'] == RECORD}
+            other = {first: last, last: first}
+            return [{**row, 'value': values[other[row['ev']]]} if row['p'] == RECORD else row
+                    for row in rows]
+
+        def record(**changes):
+            value = {**records[3], **changes}
+            return lambda rows: [{**row, 'value': json.dumps(value, sort_keys=True)}
+                if (row['ev'], row['p']) == (last, RECORD) else row for row in rows]
+
+        def extra(ev, p, value):
+            return lambda rows: [*rows, {'ev': ev, 'p': p, 'value': value, 'iri': False,
+                                         'datatype': string}]
+
+        edits = {
+            'records swapped between events': swap,
+            'record changed': record(to='failed'),
+            'record gained a field': record(note='x'),
+            'second record on an event': extra(last, RECORD, '{}'),
+            'unknown predicate': extra(last, 'urn:example:unexpected', 'x'),
+            'second state': extra(last, export.vocabulary.term('toState'), 'failed'),
+            'extra event in the run': extra(export.event_iri(self.run, 4), RECORD, '{}'),
+            'no facts': lambda rows: []}
+        for ev, p in self.facts:
+            def each(change, ev=ev, p=p):
+                return lambda rows: [new for row in rows for new in
+                                     (change(row) if (row['ev'], row['p']) == (ev, p) else [row])]
+            name = f'{ev[-1]} {p}'
+            edits[f'missing {name}'] = each(lambda row: [])
+            edits[f'changed {name}'] = each(lambda row: [{**row, 'value': row['value'] + 'x'}])
+            edits[f'duplicate {name}'] = each(lambda row: [row, row])
+            edits[f'retyped {name}'] = each(lambda row: [
+                {**row, 'iri': False, 'datatype': string} if row['iri'] else
+                {**row, 'datatype': 'http://www.w3.org/2001/XMLSchema#integer'}])
+        self.assertEqual(8 + 4 * 20, len(edits))
+        for name, edit in edits.items():
+            with self.subTest(name):
+                self.edit = edit
+                self.refused(outcome)
+        self.edit = lambda rows: rows
+        self.port.publish(self.run, self.scope, outcome)
+        self.assertEqual((sent, 4, records),
+                         (self.knots(), state.watermark(self.outbox()), state.records(self.outbox())))
+
+    def test_first_refusal_lands_the_watermark_and_retry_only_reads(self):
+        self.start()
+        outcome = self.finish()
+        self.edit = lambda rows: [row for row in rows if row['p'] != RECORD]
+        self.assertEqual(0, state.watermark(self.outbox()))
+        self.refused(outcome)
+        self.assertEqual(4, state.watermark(self.outbox()))
+        sent = self.knots()
+        self.refused(outcome)  # an unchanged graph stays refused
+        self.edit = lambda rows: rows
+        self.port.publish(self.run, self.scope, outcome)
+        self.assertEqual((sent, 4), (self.knots(), state.watermark(self.outbox())))
+
+    def test_outage_before_the_terminal_event_keeps_the_watermark_and_resumes(self):
+        self.start()
+        outcome = self.finish()
+        terminal = f'<{export.event_iri(self.run, 3)}> a '
+
+        def outage(path, body):
+            if path == '/knot' and terminal in body['turtle']:
+                raise qc.QuipuUnreachable('fixture outage')
+            return self.post(path, body)
+
+        with mock.patch.object(qc, 'post', side_effect=outage), \
+                self.assertRaises(qc.QuipuUnreachable):
+            self.port.publish(self.run, self.scope, outcome)
+        self.assertEqual((3, 10), (state.watermark(self.outbox()), len(self.facts)))
+        self.port.publish(self.run, self.scope, outcome)
+        self.assertEqual((4, 20), (state.watermark(self.outbox()), len(self.facts)))
+        self.assertEqual(4, len(state.records(self.outbox())))
+
+    def test_unsigned_field_in_the_local_transition_refuses_before_export(self):
+        self.start()
+        outcome = self.finish()
+        log = self.outbox()/'runs.jsonl'
+        original = log.read_text()
+        for change in ({'note': 'unsigned'}, {'type': 'define'}):
+            with self.subTest(change=change):
+                lines = original.splitlines()
+                lines[3] = json.dumps({**json.loads(lines[3]), **change}, sort_keys=True)
+                log.write_text('\n'.join(lines) + '\n')
+                with self.assertRaisesRegex(ScheduledRefused, 'local transition'):
+                    self.port.publish(self.run, self.scope, outcome)
+                self.assertEqual((0, {}), (self.knots(), self.facts))
+        log.write_text(original)
+        self.port.publish(self.run, self.scope, outcome)
+
     def test_failed_and_hold_are_real_distinct_signed_terminals(self):
         self.start()
         outcome = self.finish('failed', 7)
@@ -275,7 +395,3 @@ class ScheduledPortTests(unittest.TestCase):
         from dataclasses import replace
         with self.assertRaises(ScheduledRefused):
             self.port.admit(replace(self.scope, host='host-b'), self.slot)
-
-
-def _RDF():
-    return 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'
