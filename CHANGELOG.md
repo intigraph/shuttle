@@ -6,6 +6,13 @@ All notable changes to shuttle. The format follows
 section here; CI refuses a version with no section (see
 [Releasing](https://scbrown.github.io/shuttle/releasing.html)).
 
+## [0.13.6](https://github.com/intigraph/shuttle/compare/v0.13.5...v0.13.6) (2026-12-25)
+
+
+### Bug Fixes
+
+* **export:** persist quarantine before the watermark and stop on outages ([#74](https://github.com/intigraph/shuttle/issues/74)) ([c11628c](https://github.com/intigraph/shuttle/commit/c11628cdb80cc5c4e6d11071d5d98b45239e8f5f))
+
 ## [0.13.5](https://github.com/intigraph/shuttle/compare/v0.13.4...v0.13.5) (2026-12-23)
 
 

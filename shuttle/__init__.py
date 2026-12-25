@@ -4,4 +4,4 @@ Carries runs through their steps and exports signed, append-only transition
 history into quipu's windowed operational graphs. See docs/design/shuttle.md.
 """
 
-__version__ = "0.13.5"  # x-release-please-version
+__version__ = "0.13.6"  # x-release-please-version
