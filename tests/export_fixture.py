@@ -106,7 +106,10 @@ class OutboxCase(unittest.TestCase):
                 if not k.startswith(('SHUTTLE_', 'QUIPU_', 'CAMAYOC_', 'XDG_'))}
         self.environ = {**keep, 'HOME': str(self.home), 'SHUTTLE_STATE_DIR': str(self.root),
                         'SHUTTLE_KEY_DIR': str(self.home / 'keys'),
-                        'QUIPU_SERVER': self.store.url, 'QUIPU_AUTH_TOKEN': 'synthetic'}
+                        'QUIPU_SERVER': self.store.url, 'QUIPU_AUTH_TOKEN': 'synthetic',
+                        # Package builders point http_proxy at a dead port. urllib reads
+                        # no_proxy per request, so this holds for a cached opener too.
+                        'no_proxy': '127.0.0.1'}
         env = mock.patch.dict(os.environ, self.environ, clear=True)
         env.start()
         self.addCleanup(env.stop)
