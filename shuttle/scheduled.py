@@ -241,7 +241,7 @@ class ScheduledRunPort:
         qc.probe_graph_kinds()
         with signing.existing_keys_only():
             summary = export.export(root=root, strict=True)
-        if summary['total'] != 4 or summary['quarantined']:
+        if summary['total'] != 4 or summary['quarantined'] or summary['remaining']:
             raise ScheduledRefused('complete export unavailable')
         graph = windows.window_iri(recs[2]['window'])
         rows = _rows(self.query(

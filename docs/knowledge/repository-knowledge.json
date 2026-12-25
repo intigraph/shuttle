@@ -16,7 +16,7 @@
       "source": "shuttle/cli.py",
       "subject": "http://aegis.gastown.local/ontology/code/shuttle/shuttle%2Fcli.py",
       "summary": "The CLI executes reviewed code steps, publishes complete workflow definitions to Quipu, pins run definition digests and parameters, and preserves signed append-only history with explicit verification.",
-      "source_sha256": "ab26b5327e8fb20e3c6a98ccd6b5ff46319f2a2456a3aac5c9785de028f88e26",
+      "source_sha256": "018fe7bda0f552a727e577c68f3f14b750cc2f0a6bf2f6357bb3b331ad0e7d8d",
       "properties": {
         "interfaceKind": "CLI",
         "publicName": "shuttle"
@@ -27,7 +27,7 @@
       "source": "shuttle/state.py",
       "subject": "http://aegis.gastown.local/ontology/code/shuttle/shuttle%2Fstate.py",
       "summary": "SHUTTLE_STATE_DIR selects local append-only workflow state; otherwise the user state directory is used.",
-      "source_sha256": "d1f0b8428753c569725b925d22e08d25d8590dc1d2a9f2106d172c7d44b74a5b",
+      "source_sha256": "f3e5060781cc040b8a849b5c566dbc628b294a661a02fe5d59b6f838c62c6a05",
       "properties": {
         "interfaceKind": "config",
         "publicName": "SHUTTLE_STATE_DIR"
@@ -60,7 +60,7 @@
       "source": "shuttle/quipu_client.py",
       "subject": "http://aegis.gastown.local/ontology/code/shuttle/shuttle%2Fquipu_client.py",
       "summary": "The client uses Quipu HTTP graph, knot and episode APIs. Capability and write refusals are distinct from empty results; it does not serve REST itself.",
-      "source_sha256": "1d53b603e6985dd1518f2bb3d416bbf3d20c7213a9c2bb90ae23a5d9105646d2",
+      "source_sha256": "52f6d6f8f3b13112bb4cd9aa487b85046f5c895502bf0492fc74e4249d6f3761",
       "properties": {
         "interfaceKind": "library",
         "publicName": "Quipu client"
@@ -111,7 +111,7 @@
       "source": "docs/operating.md",
       "subject": "http://aegis.gastown.local/ontology/doc/shuttle/docs%2Foperating.md",
       "summary": "Read the operational command and environment contract before exporting or freezing workflow history.",
-      "source_sha256": "235d119374f7afb8b4fa31afcc78894dd4156e53c94ae5f15fed03c3bccd5279",
+      "source_sha256": "3e781b824b516fa9e3d9962477400adcdae666e14e8a693c542a0a35bb436f36",
       "properties": {
         "startHereOrder": 2
       }

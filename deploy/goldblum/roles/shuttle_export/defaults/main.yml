@@ -12,3 +12,7 @@ shuttle_export_quipu_server: "http://localhost:3030"
 # Bearer for Quipu writes; the file is provisioned elsewhere, never here.
 shuttle_export_token_file: ""
 shuttle_export_interval: 15min
+# The first record of THIS log from which every start is signed. Unsigned
+# starts below it are quarantined as legacy, any other as signature-unverified.
+# Empty: no unsigned start is excused.
+shuttle_export_legacy_unsigned_before: ""

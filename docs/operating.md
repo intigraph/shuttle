@@ -25,13 +25,12 @@ the second field, and CI asserts the shape, so treat it as an interface.
 The log is append-only. Never edit it by hand. A bad record is quarantined
 by `export`, not rewritten.
 
-`export` verifies each start and transition against the agent's local key
-before posting it. A record that does not verify is quarantined (reason
-`signature-unverified`) and never exported. A start written before starts
-were signed has no signature at all; it is quarantined as
-`legacy-unsigned-start`, counted in the summary, and never exported as
-signed. A missing key is not a bad record: the drain stops instead.
-`export --strict` stops on the first failure of any kind.
+`export` verifies each start and transition against the agent's existing local
+key before posting it. A record that does not verify is quarantined and never
+exported. A missing key, a 401 or 403 and an outage are not bad records: the
+run stops in front of the record instead. One run is bounded in records and in
+time. See [Export runs and quarantine recovery](export-recovery.md) for the
+reasons, exit codes, bounds and the offline recompute command.
 
 The drain runs on a timer, not a daemon: the goldblum role draft in
 `deploy/goldblum/roles/shuttle_export` installs a oneshot

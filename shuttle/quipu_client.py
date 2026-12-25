@@ -25,19 +25,53 @@ lane shuttle uses.
 
 from __future__ import annotations
 
+import contextlib
+import http.client
 import json
 import os
+import signal
+import threading
+import time
 import urllib.error
 import urllib.request
+from contextvars import ContextVar
 from pathlib import Path
+
+#: One request may take this long, whatever it is waiting for.
+REQUEST_TIMEOUT_S = 30
+
+#: The statuses with which the store judges the request itself.
+_REFUSED = (400, 413, 422)
+#: Reason codes the store sends with a 4xx when it did NOT judge the request.
+#: An unknown graph is the window's fault: it would refuse every record alike.
+_NO_VERDICT = ("request_failed", "cannot_verify", "query_timeout",
+               "request_timeout", "read_not_started", "unknown_graph",
+               "graph_not_registered")
+
+clock = time.monotonic
+_DEADLINE: ContextVar[float | None] = ContextVar("shuttle_request_deadline", default=None)
 
 
 class QuipuUnreachable(RuntimeError):
     """Could not look. NOT evidence about what the store holds."""
 
 
+class QuipuUncertain(QuipuUnreachable):
+    """Asked, but got no answer to trust: a timeout, a dropped connection, a
+    server error, an unreadable body. The write MAY have landed."""
+
+
+class RequestBudgetSpent(QuipuUnreachable):
+    """The caller's deadline passed, so this request was never sent."""
+
+
 class QuipuWriteRejected(RuntimeError):
     """The store looked, and refused — SHACL or policy. The write did NOT land."""
+
+
+class QuipuAccessRefused(QuipuWriteRejected):
+    """401/403: this identity may not do this. Terminal, whatever the record;
+    never retried and never tried again as someone else."""
 
 
 class QuipuCapabilityMissing(RuntimeError):
@@ -67,7 +101,52 @@ def _auth_token() -> str | None:
     return None
 
 
+@contextlib.contextmanager
+def request_budget(deadline: float):
+    """Send no request after `deadline` (on `clock`), and let none outlive
+    REQUEST_TIMEOUT_S. Work under a budget therefore ends by
+    deadline + REQUEST_TIMEOUT_S."""
+    token = _DEADLINE.set(deadline)
+    try:
+        yield
+    finally:
+        _DEADLINE.reset(token)
+
+
+@contextlib.contextmanager
+def _wall_limit():
+    """Bound a whole request. The socket timeout bounds one read, so a store
+    that sends a byte at a time could hold a request open for ever."""
+    if (_DEADLINE.get() is None or not hasattr(signal, "setitimer")
+            or threading.current_thread() is not threading.main_thread()):
+        yield
+        return
+
+    def expired(*_):
+        raise TimeoutError(f"no complete answer within {REQUEST_TIMEOUT_S}s")
+
+    previous = signal.signal(signal.SIGALRM, expired)
+    signal.setitimer(signal.ITIMER_REAL, REQUEST_TIMEOUT_S)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def _error_body(error: urllib.error.HTTPError) -> dict:
+    """The refusal's JSON, or {}: the status alone still tells the caller something."""
+    try:
+        payload = json.loads(error.read())
+    except (OSError, http.client.HTTPException, ValueError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
 def _request(method: str, path: str, body: dict | None = None, *, headers=None) -> tuple[int, dict]:
+    deadline = _DEADLINE.get()
+    if deadline is not None and clock() >= deadline:
+        raise RequestBudgetSpent(f"{method} {path}: not sent, the time budget is spent")
     req = urllib.request.Request(
         f"{server()}{path}",
         data=json.dumps(body).encode() if body is not None else None,
@@ -80,31 +159,50 @@ def _request(method: str, path: str, body: dict | None = None, *, headers=None) 
     for key, value in (headers or {}).items():
         req.add_header(key, value)
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return r.status, json.loads(r.read() or b"{}")
-    except urllib.error.HTTPError as e:
-        try:
-            payload = json.loads(e.read() or b"{}")
-        except json.JSONDecodeError:
-            payload = {}
-        return e.code, payload
+        with _wall_limit():  # around both reads: one request, one limit
+            try:
+                with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_S) as r:
+                    payload = json.loads(r.read())
+                    if not isinstance(payload, dict):
+                        raise ValueError("the answer is not a JSON object")
+                    return r.status, payload
+            except urllib.error.HTTPError as e:
+                return e.code, _error_body(e)
     except urllib.error.URLError as e:
         raise QuipuUnreachable(
             f"{method} {path}: {e.reason} — could not look; this is not "
             "evidence about the store"
         ) from e
+    except (OSError, http.client.HTTPException, ValueError) as e:
+        raise QuipuUncertain(
+            f"{method} {path}: no usable answer ({type(e).__name__}: {e}) — "
+            "a write may or may not have landed"
+        ) from e
 
 
 def post(path: str, body: dict, *, headers=None) -> dict:
-    """POST, refusing loudly on HTTP errors AND on conforms:false-in-a-200."""
+    """POST, refusing loudly on HTTP errors AND on conforms:false-in-a-200.
+
+    `QuipuWriteRejected` means the store judged THIS request and refused it.
+    Anything that is not such a verdict is a different exception, because a
+    caller may step over a refused record but never over an outage.
+    """
     status, payload = (_request("POST", path, body) if headers is None
                        else _request("POST", path, body, headers=headers))
+    if status in (401, 403, 407):
+        raise QuipuAccessRefused(f"{path} access refused: HTTP {status} {payload}")
     if status == 404:
         raise QuipuCapabilityMissing(
             f"{path} returned 404 — this quipu predates the surface. "
             "Refusing to continue as if it succeeded."
         )
     if status >= 400:
+        # A 400 without a body the store would send may be a proxy's.
+        if (status not in _REFUSED or not payload
+                or payload.get("reason_code") in _NO_VERDICT):
+            raise QuipuUncertain(
+                f"{path} failed: HTTP {status} {payload} — not a verdict on the "
+                "request; a write may or may not have landed")
         raise QuipuWriteRejected(f"{path} failed: HTTP {status} {payload}")
     if payload.get("conforms") is False:
         raise QuipuWriteRejected(
@@ -112,6 +210,10 @@ def post(path: str, body: dict, *, headers=None) -> dict:
             f"violation(s), issues: {payload.get('issues', [])[:3]} — a "
             "conforms:false 200 is a refusal, not a success"
         )
+    if path == "/knot" and payload.get("conforms") is not True:
+        raise QuipuUncertain(
+            f"{path} answered HTTP {status} without a receipt: {payload} — the "
+            "write may or may not have landed")
     return payload
 
 
@@ -133,6 +235,8 @@ def probe_graph_kinds() -> list[dict]:
     consumer can say "cannot tell" instead of reading zero rows as truth.
     """
     status, payload = _request("GET", "/graphs")
+    if status in (401, 403, 407):
+        raise QuipuAccessRefused(f"GET /graphs access refused: HTTP {status}")
     if status == 404:
         raise QuipuCapabilityMissing(
             "GET /graphs returned 404 — this quipu predates graph kinds. "

@@ -43,9 +43,16 @@ Show state folded from the local log for one run or all runs.
 .BI "reconcile " "[run] --agent agent"
 Create seeds for seed steps and advance runs whose seed has closed.
 .TP
-.B export [--strict]
-Drain the local log into Quipu windows. Strict mode stops at the first record
-that cannot be posted, leaving it and all later records unexported.
+.B export [--strict] [--max-records N] [--max-seconds S] [--legacy-unsigned-before SEQ]
+Drain the local log into Quipu windows, one bounded run. Refused records are
+quarantined; an access refusal or an outage stops the run. Strict mode stops at
+the first record that cannot be posted, leaving it and all later records
+unexported.
+.TP
+.B recompute-quarantine --start N --end M [--legacy-unsigned-before SEQ] [--dry-run]
+Offline: append missing quarantine entries for the already exported records
+from N up to, but not including, M. Makes no request and never moves the
+watermark.
 .TP
 .BI "verify " run " [--identity-graph IRI]"
 Re-verify a run's signatures from the graph.
@@ -96,10 +103,13 @@ Append-only workflow log. Preserve records that have not yet been exported.
 .I ~/.local/state/shuttle/export-watermark.json
 Tracks the portion of the log already exported.
 .TP
+.I ~/.local/state/shuttle/quarantine.jsonl
+Append-only evidence for every record export skipped. Preserve it.
+.TP
 .I ~/.config/shuttle/keys
 Agent signing keys. Preserve these keys; replacing one changes signing identity.
 .SH EXIT STATUS
-Zero indicates success. Invalid arguments and refused operations return a
+Zero indicates success. Export returns 1 when it quarantined records. Invalid arguments and refused operations return a
 nonzero status with a diagnostic on standard error.
 .SH SEE ALSO
 .BR python3 (1)

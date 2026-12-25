@@ -1,7 +1,9 @@
 # shuttle export drain: one pass of the local run log into Quipu windows.
 # Deployed by goldblum role shuttle_export; this file is the reference copy.
 # Exit 1 means records were quarantined (stderr + quarantine.jsonl), exit 2 a
-# refusal; both surface as a failed unit, never as silence.
+# refusal or a stop in front of a record; both surface as a failed unit, never
+# as silence. A run that reaches its record or time bound exits 0 and leaves
+# the rest to the next tick, well inside TimeoutStartSec.
 [Unit]
 Description=shuttle export drain (local run log -> Quipu windows)
 After=network-online.target
