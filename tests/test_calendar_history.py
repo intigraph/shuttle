@@ -80,9 +80,12 @@ class CalendarHistoryTests(unittest.TestCase):
         self.assertEqual(result['next_deadline']-result['slot'], 608400)
 
     def test_failed_held_late_and_running(self):
+        control = dict(self.f.facts)
         for outcome, offset, expected in [('failed', 2, 'FAILED'),
                 ('skipped-by-hold', 2, 'HELD'), ('succeeded', 21, 'LATE')]:
             with self.subTest(outcome=outcome):
+                # Alternative histories of one slot, not one graph with all three.
+                self.f.facts = dict(control)
                 self.publish(self.slot, outcome, offset)
                 self.assertEqual(self.measure(now=self.slot+22)['verdict'], expected)
         end = export.event_iri(self.reader.verifier._run(self.slot), 3)

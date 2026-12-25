@@ -7,7 +7,7 @@ from unittest import mock
 from shuttle import export, signing, windows
 from shuttle.scheduled_history import ScheduledHistory
 from tests import test_scheduled as fixtures
-from tests.history_graph import keep_every_fact, served
+from tests.history_graph import RDF, keep_every_fact, served
 
 
 class HistoryTests(unittest.TestCase):
@@ -107,7 +107,7 @@ class HistoryTests(unittest.TestCase):
             return value
         before = list(self.fixture.facts.values())
         legacy = [{**row, 'p': old_term(row['p']),
-                   'value': old_term(row['value']) if row['p'] == fixtures._RDF()+'type'
+                   'value': old_term(row['value']) if row['p'] == RDF+'type'
                    else row['value']} for row in before]
         self.fixture.facts = {(row['ev'], row['p']): row for row in legacy}
         self.assertEqual(self.measure()['verdict'], 'SUCCEEDED')
