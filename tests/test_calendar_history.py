@@ -8,7 +8,6 @@ from unittest import mock
 from shuttle import export, signing, windows
 from shuttle.calendar_history import CalendarOccurrence, CalendarScheduledHistory
 from tests import test_scheduled as fixtures
-from tests.graph_fixture import RECORD
 
 
 def at(value):
@@ -58,10 +57,6 @@ class CalendarHistoryTests(unittest.TestCase):
             events = {r['ev'] for r in f.facts.values()
                       if r['p'] == export.vocabulary.term('inRun') and r['value'] in requested}
             rows = [dict(r) for r in f.facts.values() if r['ev'] in events]
-            if 'VALUES ?run' in text:
-                # History readers accept nine facts per event and do not yet accept
-                # the exported record, so this double withholds it from them.
-                rows = [row for row in rows if row['p'] != RECORD]
             rows += self.extra
         return {'rows': rows, 'count': len(rows), 'truncated': self.truncated}
 
@@ -99,8 +94,6 @@ class CalendarHistoryTests(unittest.TestCase):
     def test_empty_partial_tampered_duplicate_truncated_and_transport(self):
         original = dict(self.f.facts)
         for key in original:
-            if key[1] == RECORD:
-                continue  # withheld from the reader, see query()
             with self.subTest(key=key):
                 self.f.facts = dict(original)
                 del self.f.facts[key]

@@ -7,7 +7,7 @@ from unittest import mock
 from shuttle import export, signing, windows
 from shuttle.scheduled_history import ScheduledHistory
 from tests import test_scheduled as fixtures
-from tests.graph_fixture import RDF, RECORD
+from tests.graph_fixture import RDF
 
 
 class HistoryTests(unittest.TestCase):
@@ -44,10 +44,6 @@ class HistoryTests(unittest.TestCase):
                       if export.vocabulary.normalize_fact(row)['p'] == export.vocabulary.term('inRun')
                       and row['value'] in requested}
             rows = [dict(row) for row in f.facts.values() if row['ev'] in events]
-            if 'VALUES ?run' in text:
-                # History readers accept nine facts per event and do not yet accept
-                # the exported record, so this double withholds it from them.
-                rows = [row for row in rows if row['p'] != RECORD]
             rows += self.extra
         return {'rows': rows, 'count': len(rows), 'truncated': self.truncated}
 
@@ -128,8 +124,6 @@ class HistoryTests(unittest.TestCase):
     def test_every_control_fact_is_required_and_integrity_checked(self):
         original = dict(self.fixture.facts)
         for key, row in original.items():
-            if key[1] == RECORD:
-                continue  # withheld from the reader, see query()
             for mode in ('missing', 'value', 'type', 'duplicate'):
                 with self.subTest(predicate=key[1], mode=mode):
                     self.fixture.facts = {k: dict(v) for k, v in original.items()}
