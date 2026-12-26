@@ -7,14 +7,13 @@ from unittest import mock
 from shuttle import export, signing, windows
 from shuttle.scheduled_history import ScheduledHistory
 from tests import test_scheduled as fixtures
-from tests.history_graph import RDF, keep_every_fact, served
+from tests.graph_fixture import RDF
 
 
 class HistoryTests(unittest.TestCase):
     def setUp(self):
         self.fixture = fixtures.ScheduledPortTests()
         self.fixture.query = self.query
-        keep_every_fact(self.fixture)
         self.fixture.setUp()
         self.addCleanup(self.fixture.doCleanups)
         self.truncated = False
@@ -44,7 +43,7 @@ class HistoryTests(unittest.TestCase):
             events = {row['ev'] for row in f.facts.values()
                       if export.vocabulary.normalize_fact(row)['p'] == export.vocabulary.term('inRun')
                       and row['value'] in requested}
-            rows = served([dict(row) for row in f.facts.values() if row['ev'] in events], text)
+            rows = [dict(row) for row in f.facts.values() if row['ev'] in events]
             rows += self.extra
         return {'rows': rows, 'count': len(rows), 'truncated': self.truncated}
 

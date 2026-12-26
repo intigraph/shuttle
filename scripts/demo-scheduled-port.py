@@ -45,6 +45,6 @@ try:
         print('Oversized real-port scope: REFUSED')
     else:
         raise AssertionError('oversized scope accepted')
-    assert verified and len(fixture.facts) == 18
+    assert verified and len(fixture.facts) == 20
 finally:
     fixture.doCleanups()

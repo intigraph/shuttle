@@ -5,7 +5,9 @@ import unittest
 from shuttle import export
 from shuttle.scheduled_history import ScheduledHistory
 from tests import test_calendar_history, test_scheduled_history
-from tests.history_graph import RECORD, STRING
+from tests.graph_fixture import RECORD
+
+STRING = 'http://www.w3.org/2001/XMLSchema#string'
 
 
 class _CompleteExport:
@@ -39,6 +41,13 @@ class _CompleteExport:
         self.assertEqual('MISSED', self.verdict())  # started, never completed
         del self.graph.facts[(self.event(3, control=True), RECORD)]
         self.assertEqual('UNKNOWN', self.verdict())  # no control, so no missed claim
+
+    def test_legacy_nine_fact_control_cannot_prove_a_missed_deadline(self):
+        self.assertEqual('MISSED', self.verdict())
+        for seq in (2, 3):
+            del self.graph.facts[(self.event(seq, control=True), RECORD)]
+        self.assertEqual(18, len(self.graph.facts))
+        self.assertEqual('UNKNOWN', self.verdict())
 
     def test_every_record_is_required_exact_and_typed(self):
         self.publish_target('succeeded', 2)
