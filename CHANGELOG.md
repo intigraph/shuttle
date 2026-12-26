@@ -6,6 +6,14 @@ All notable changes to shuttle. The format follows
 section here; CI refuses a version with no section (see
 [Releasing](https://scbrown.github.io/shuttle/releasing.html)).
 
+## [0.13.7](https://github.com/intigraph/shuttle/compare/v0.13.6...v0.13.7) (2026-12-26)
+
+
+### Bug Fixes
+
+* **history:** accept the complete exported transition record ([#77](https://github.com/intigraph/shuttle/issues/77)) ([bfd29a9](https://github.com/intigraph/shuttle/commit/bfd29a97c75ca1174f6bbc0af477205c099d4e56))
+* **scheduled:** bind the exported record in publish read-back ([#76](https://github.com/intigraph/shuttle/issues/76)) ([cb9f410](https://github.com/intigraph/shuttle/commit/cb9f41044565aa8690e8330f5fb6b6e1d09962eb))
+
 ## [0.13.6](https://github.com/intigraph/shuttle/compare/v0.13.5...v0.13.6) (2026-12-25)
 
 
