@@ -26,7 +26,11 @@ and `NOT_DUE`. Missing target publication or a running-only target at polling
 time is `MISSED` only after the positive control passes. Partial/malformed,
 duplicated, invalidly signed, truncated or unavailable results are `UNKNOWN`.
 The full transition fact set, registered scope, agent, chronology and Ed25519
-signatures are checked. Local numeric exit metadata is not evidence here.
+signatures are checked. That set is ten typed facts for each event: nine named
+facts and the complete exported record (`rdf:value`). The reader rebuilds the
+record from the pinned scope and the signed facts and requires the same bytes,
+so a missing, repeated, altered or retyped record is `UNKNOWN`. Events exported
+before the exporter wrote that record are also `UNKNOWN`. Local numeric exit metadata is not evidence here.
 
 This is the latest eligible slot, not an audit of every previous deadline.
 Clock correctness is a caller responsibility. Calendar schedules and DST are

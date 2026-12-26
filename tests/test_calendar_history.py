@@ -8,6 +8,7 @@ from unittest import mock
 from shuttle import export, signing, windows
 from shuttle.calendar_history import CalendarOccurrence, CalendarScheduledHistory
 from tests import test_scheduled as fixtures
+from tests.history_graph import keep_every_fact, served
 
 
 def at(value):
@@ -18,6 +19,7 @@ class CalendarHistoryTests(unittest.TestCase):
     def setUp(self):
         self.f = fixtures.ScheduledPortTests()
         self.f.query = self.query
+        keep_every_fact(self.f)
         self.f.setUp()
         self.addCleanup(self.f.doCleanups)
         self.truncated, self.extra, self.failure = False, [], None
@@ -56,7 +58,7 @@ class CalendarHistoryTests(unittest.TestCase):
             requested = set(re.findall(r'<(urn:shuttle:run:[^>]+)>', text))
             events = {r['ev'] for r in f.facts.values()
                       if r['p'] == export.vocabulary.term('inRun') and r['value'] in requested}
-            rows = [dict(r) for r in f.facts.values() if r['ev'] in events] + self.extra
+            rows = served([dict(r) for r in f.facts.values() if r['ev'] in events], text) + self.extra
         return {'rows': rows, 'count': len(rows), 'truncated': self.truncated}
 
     def measure(self, **changes):
@@ -78,9 +80,12 @@ class CalendarHistoryTests(unittest.TestCase):
         self.assertEqual(result['next_deadline']-result['slot'], 608400)
 
     def test_failed_held_late_and_running(self):
+        control = dict(self.f.facts)
         for outcome, offset, expected in [('failed', 2, 'FAILED'),
                 ('skipped-by-hold', 2, 'HELD'), ('succeeded', 21, 'LATE')]:
             with self.subTest(outcome=outcome):
+                # Alternative histories of one slot, not one graph with all three.
+                self.f.facts = dict(control)
                 self.publish(self.slot, outcome, offset)
                 self.assertEqual(self.measure(now=self.slot+22)['verdict'], expected)
         end = export.event_iri(self.reader.verifier._run(self.slot), 3)
